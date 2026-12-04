@@ -26,6 +26,12 @@ CAMITA_ACTIVA_EN_BAJO = True   # True si el sensor da LOW con el móvil encima
 # (si no, el pin al aire diría "fuera" y el conejo se mearía cada minuto).
 CAMITA_CONECTADA = False
 
+# ---- Cola + dispensador (servo pequeño tipo SG90) ---------------------------
+# Ajustar con prueba_cola.py hasta que la pastilla caiga bien.
+COLA_ABAJO = 0               # grados: cola en reposo, compartimento cerrado
+COLA_ARRIBA = 90             # grados: cola levantada, compartimento abierto
+COLA_TIEMPO_ARRIBA = 0.6     # segundos con la cola arriba para que caiga la pastilla
+
 # ---- IDs de los servos del bus (STS3215) ----------------------------------- (B)
 ID_RUEDA_IZQ = 1
 ID_RUEDA_DER = 2
