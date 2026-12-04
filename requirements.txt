@@ -1,0 +1,4 @@
+# En la Raspberry Pi 5 se instalan mejor con apt:
+#   sudo apt install -y python3-gpiozero python3-lgpio python3-serial
+gpiozero
+pyserial
