@@ -63,7 +63,7 @@ export default function Camara({ ip, conectada }) {
 }
 
 const estilos = StyleSheet.create({
-  video: { width: "100%", aspectRatio: 4 / 3, backgroundColor: "#000" },
+  video: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
   sinVideo: { backgroundColor: color.fondo, alignItems: "center", justifyContent: "center", paddingHorizontal: 30 },
   camaraIcono: { width: 54, height: 38, borderRadius: 10, borderWidth: 3, borderColor: color.apagado, alignItems: "center", justifyContent: "center", marginBottom: 12 },
   lente: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.apagado },
