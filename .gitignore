@@ -3,3 +3,11 @@ __pycache__/
 .venv/
 .vscode/
 *.zip
+horario.json
+tomas.json
+historial.json
+*.caffemodel
+*.prototxt
+node_modules/
+.expo/
+.claude/

@@ -248,12 +248,27 @@ def get_horario():
     return [tuple(h) for h in _horario]
 
 
-def fijar_hora(hora, minuto):
-    """Ajusta la hora de Kaira sin cambiar el reloj de la Pi (útil sin red)."""
+def fijar_hora(hora, minuto, segundo=0):
+    """Ajusta la hora de Kaira sin cambiar el reloj de la Pi (útil sin red).
+    La web app la llama con la hora del móvil cada vez que se abre."""
     global _desfase_hora
     t = time.localtime(time.time())
     actual = t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec
-    _desfase_hora = hora * 3600 + minuto * 60 - actual
+    deseada = hora * 3600 + minuto * 60 + segundo
+    desfase = deseada - actual
+    # Elegir el desfase más corto (p. ej. 23:59 en la Pi y 00:01 en el móvil = +2 min, no -23 h)
+    if desfase > 12 * 3600:
+        desfase -= 24 * 3600
+    elif desfase < -12 * 3600:
+        desfase += 24 * 3600
+    _desfase_hora = desfase
+
+
+def fijar_hora_desde_movil(epoch_movil):
+    """La web app manda la hora exacta del móvil (segundos desde 1970).
+    Si la Pi ya está en hora (tiene red), la diferencia es casi 0 y no cambia nada."""
+    global _desfase_hora
+    _desfase_hora = epoch_movil - time.time()
 
 
 def sim_camita(modo):

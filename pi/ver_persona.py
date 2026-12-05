@@ -1,0 +1,148 @@
+"""ver_persona.py — la cámara de Kaira detecta si hay una persona (MobileNet-SSD).
+
+Uso en la Pi:  python3 ver_persona.py
+  - En el navegador del portátil: http://<IP-de-la-Pi>:8000  -> vídeo con recuadros verdes
+  - En la terminal: avisa cuando aparece o desaparece una persona
+  - http://<IP-de-la-Pi>:8000/persona  -> {"persona": true/false, "confianza": 0.93}
+
+Necesita en la misma carpeta los dos archivos del modelo:
+  MobileNetSSD_deploy.prototxt  y  MobileNetSSD_deploy.caffemodel
+
+Para gastar poco: analiza solo ~3 imágenes por segundo, a 300x300 píxeles.
+"""
+import json
+import os
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import cv2
+
+PUERTO = 8000
+CONFIANZA_MIN = 0.5      # 0..1: por debajo de esto no cuenta como persona
+PERIODO_DETECCION = 0.3  # segundos entre análisis (~3 por segundo)
+CLASE_PERSONA = 15       # en MobileNet-SSD, la clase 15 es "person"
+
+carpeta = os.path.dirname(os.path.abspath(__file__))
+red = cv2.dnn.readNetFromCaffe(os.path.join(carpeta, "MobileNetSSD_deploy.prototxt"),
+                               os.path.join(carpeta, "MobileNetSSD_deploy.caffemodel"))
+
+
+def abrir_camara():
+    indices = [int(sys.argv[1])] if len(sys.argv) > 1 else range(10)
+    for i in indices:
+        cam = cv2.VideoCapture(i, cv2.CAP_V4L2)
+        if cam.isOpened() and cam.read()[0]:
+            print(f"Camara encontrada en /dev/video{i}")
+            return cam
+        cam.release()
+    sys.exit("No encuentro la camara. Comprueba el USB con: lsusb")
+
+
+cam = abrir_camara()
+cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+
+candado = threading.Lock()
+ultima_imagen = None     # última imagen de la cámara (sin dibujar)
+ultima_foto = None       # última imagen en JPG con los recuadros (para el navegador)
+cajas = []               # [(x1, y1, x2, y2, confianza), ...] de las personas vistas
+hay_persona = False
+mejor_confianza = 0.0
+
+
+def capturar():
+    """Lee la cámara sin parar y prepara el JPG con los recuadros dibujados."""
+    global ultima_imagen, ultima_foto
+    while True:
+        ok, imagen = cam.read()
+        if not ok:
+            time.sleep(0.1)
+            continue
+        with candado:
+            ultima_imagen = imagen
+            recuadros = list(cajas)
+        dibujo = imagen.copy()
+        for x1, y1, x2, y2, conf in recuadros:
+            cv2.rectangle(dibujo, (x1, y1), (x2, y2), (0, 220, 0), 2)
+            cv2.putText(dibujo, f"persona {conf:.0%}", (x1, max(20, y1 - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 220, 0), 2)
+        ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if ok:
+            with candado:
+                ultima_foto = jpg.tobytes()
+
+
+def detectar():
+    """~3 veces por segundo: pasa la última imagen por la red y guarda las personas."""
+    global cajas, hay_persona, mejor_confianza
+    while True:
+        with candado:
+            imagen = ultima_imagen
+        if imagen is None:
+            time.sleep(0.1)
+            continue
+        alto, ancho = imagen.shape[:2]
+        blob = cv2.dnn.blobFromImage(cv2.resize(imagen, (300, 300)), 0.007843, (300, 300), 127.5)
+        red.setInput(blob)
+        resultado = red.forward()
+        nuevas = []
+        for i in range(resultado.shape[2]):
+            conf = float(resultado[0, 0, i, 2])
+            if int(resultado[0, 0, i, 1]) == CLASE_PERSONA and conf >= CONFIANZA_MIN:
+                x1, y1, x2, y2 = (resultado[0, 0, i, 3:7] * [ancho, alto, ancho, alto]).astype(int)
+                nuevas.append((max(0, x1), max(0, y1), min(ancho, x2), min(alto, y2), conf))
+        antes = hay_persona
+        with candado:
+            cajas = nuevas
+            hay_persona = bool(nuevas)
+            mejor_confianza = max((c[4] for c in nuevas), default=0.0)
+        if hay_persona != antes:
+            print(f"persona: SI ({mejor_confianza:.0%})" if hay_persona else "persona: NO")
+        time.sleep(PERIODO_DETECCION)
+
+
+class Web(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/":
+            html = (b"<html><body style='margin:0;background:#000'>"
+                    b"<img src='/video' style='width:100%'></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(html)
+        elif self.path == "/persona":
+            with candado:
+                datos = {"persona": hay_persona, "confianza": round(mejor_confianza, 2)}
+            cuerpo = json.dumps(datos).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+        elif self.path == "/video":
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=foto")
+            self.end_headers()
+            try:
+                while True:
+                    with candado:
+                        jpg = ultima_foto
+                    if jpg:
+                        self.wfile.write(b"--foto\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                         + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+                    time.sleep(1 / 15)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        else:
+            self.send_error(404)
+
+
+threading.Thread(target=capturar, daemon=True).start()
+threading.Thread(target=detectar, daemon=True).start()
+print(f"Abre en el portatil: http://<IP-de-la-Pi>:{PUERTO}   (Ctrl+C para parar)")
+ThreadingHTTPServer(("0.0.0.0", PUERTO), Web).serve_forever()

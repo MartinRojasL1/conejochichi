@@ -51,5 +51,9 @@ ENFADO = 2                       # protesta antes de mearse
 # Horario de pastillas: (hora, minuto, activa)
 HORARIO_INICIAL = [(9, 0, True), (21, 0, True), (0, 0, False), (0, 0, False)]
 
+# ---- Web app (D) -----------------------------------------------------------------
+WEB_PUERTO = 8080                  # en el iPhone: http://<nombre-de-la-pi>.local:8080
+ARCHIVO_HORARIO = "horario.json"   # aquí se guarda el horario para que no se pierda al apagar
+
 # ---- Bucle principal -----------------------------------------------------------
 FRECUENCIA_LOOP = 50     # vueltas por segundo
