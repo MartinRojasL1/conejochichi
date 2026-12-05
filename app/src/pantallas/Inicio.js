@@ -60,7 +60,7 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
 
       {/* Kaira grande: su cara cambia con el estado */}
       <Tarjeta estilo={estilos.heroe}>
-        <Conejo tam={150} cara={info.cara} deco={info.deco} botar={!!info.botar} />
+        <Conejo tam={130} cara={info.cara} deco={info.deco} botar={!!info.botar} />
         <Text style={estilos.estadoTexto}>{info.texto}</Text>
         <Text style={estilos.estadoSub}>
           {conectada

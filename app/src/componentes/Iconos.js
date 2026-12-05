@@ -7,7 +7,7 @@ import Conejo from "./Conejo";
 export function IconoConejo({ activo }) {
   return (
     <View style={{ height: 30, justifyContent: "center", opacity: activo ? 1 : 0.45 }}>
-      <Conejo tam={26} cara={activo ? "feliz" : "atenta"} />
+      <Conejo tam={22} cara={activo ? "feliz" : "atenta"} cuerpo={false} />
     </View>
   );
 }
