@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { color } from "../tema";
+import Boton from "./Boton";
 import Tarjeta from "./Tarjeta";
 
 // Límites que se pueden elegir (en segundos). 30 s es para la demo.
@@ -15,12 +16,14 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 // Cuánto tiempo llevas en Instagram (lo avisa un Atajo del iPhone a la Pi: POST /instagram).
 // Si pasa del límite, Kaira hace pipí. Un minuto antes avisa con una notificación.
 // `movil` viene de la Pi: { fuera, segundos, limite } (fuera = Instagram abierta; null si la Pi aún no lo manda)
-export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
+export default function TiempoMovil({ movil, limite, onCambiarLimite, onSimularInstagram }) {
   const fuera = movil?.fuera;
   const usado = movil?.segundos ?? 0;
   const fraccion = Math.min(1, usado / limite);
   const queda = Math.max(0, limite - usado);
-  const tono = fraccion >= 1 ? color.peligro : fraccion >= 0.75 ? color.aviso : color.ok;
+  // Mismo momento que el aviso: 1 minuto antes (o a mitad de tiempo con límites cortos)
+  const avisando = usado >= limite - Math.min(60, Math.round(limite / 2));
+  const tono = fraccion >= 1 ? color.peligro : avisando ? color.aviso : color.ok;
 
   let titulo, texto;
   if (!movil) {
@@ -34,13 +37,13 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
     texto = "Cierra Instagram para que se calme.";
   } else {
     titulo = `${mmss(usado)} en Instagram`;
-    texto = fraccion >= 0.75 ? `¡Cuidado! En ${mmss(queda)} Kaira hace pipí` : `Si sigues ${mmss(queda)} más, Kaira hace pipí`;
+    texto = avisando ? `¡Cuidado! En ${mmss(queda)} Kaira hace pipí` : `Si sigues ${mmss(queda)} más, Kaira hace pipí`;
   }
 
   return (
     <Tarjeta titulo="TIEMPO EN INSTAGRAM">
       <Text style={estilos.titulo}>{titulo}</Text>
-      <Text style={[estilos.texto, fuera && fraccion >= 0.75 && { color: tono, fontWeight: "600" }]}>{texto}</Text>
+      <Text style={[estilos.texto, fuera && avisando && { color: tono, fontWeight: "600" }]}>{texto}</Text>
 
       {fuera ? (
         <View style={estilos.barra}>
@@ -66,6 +69,16 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
         })}
       </View>
       <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes de que haga pipí (con 30 s, a los 15 s).</Text>
+
+      {onSimularInstagram ? (
+        <Boton
+          texto={fuera ? "Simular: cerrar Instagram" : "Simular: abrir Instagram"}
+          icono="📱"
+          tipo="secundario"
+          onPress={() => onSimularInstagram(!fuera)}
+          estilo={{ marginTop: 12 }}
+        />
+      ) : null}
     </Tarjeta>
   );
 }

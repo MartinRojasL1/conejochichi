@@ -110,7 +110,7 @@ export default function Conejo({ tam = 150, cara = "atenta", deco = null, botar 
         ))}
       </View>
 
-      {deco ? <Text style={[estilos.deco, { fontSize: 22 * k, right: 0, top: 30 * k }]}>{deco}</Text> : null}
+      {deco ? <Text style={[estilos.deco, { fontSize: 22 * k, right: -14 * k, top: 18 * k }]}>{deco}</Text> : null}
     </Animated.View>
   );
 }

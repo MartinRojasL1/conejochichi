@@ -1,14 +1,18 @@
 // Todas las llamadas a la Raspberry Pi (kaira_server.py) están aquí.
 // Si cambia algo en la Pi, solo se toca este archivo.
+// Con la IP "demo" la app usa una Kaira simulada (src/simulador.js): sirve para probar sin la Pi.
+import * as sim from "./simulador";
 
 const PUERTO = 8080;
-let ip = "10.172.209.241"; // la que sale con `hostname -I` en la Pi
+export const DEMO = "demo";
+let ip = process.env.EXPO_PUBLIC_DEMO === "1" ? DEMO : "10.172.209.241"; // la que sale con `hostname -I` en la Pi
 
 export const getIp = () => ip;
 export const setIp = (nueva) => {
   ip = nueva.trim();
 };
-export const urlVideo = () => `http://${ip}:${PUERTO}/video`;
+export const esDemo = () => ip.toLowerCase() === DEMO;
+export const urlVideo = () => (esDemo() ? null : `http://${ip}:${PUERTO}/video`);
 
 async function pedir(ruta, opciones = {}) {
   // Si la Pi no responde en 5 s, cancelar en vez de quedarse esperando
@@ -32,16 +36,18 @@ async function pedir(ruta, opciones = {}) {
   }
 }
 
-// GET /estado → { estado, persona, hora, proxima, movil?: { fuera, segundos, limite } }
-export const leerEstado = () => pedir("/estado");
-export const leerTomas = () => pedir("/tomas");
-export const guardarTomas = (tomas) =>
-  pedir("/tomas", { method: "POST", body: JSON.stringify(tomas) });
-export const leerHistorial = () => pedir("/historial");
-export const darPastilla = (id) =>
-  pedir("/pastilla", { method: "POST", body: JSON.stringify(id ? { id } : {}) });
+const post = (ruta, cuerpo) => pedir(ruta, { method: "POST", body: JSON.stringify(cuerpo ?? {}) });
 
-// Nuevas (la Pi tiene que añadirlas — ver README de app/)
-export const bailar = () => pedir("/bailar", { method: "POST", body: "{}" });
+// GET /estado → { estado, persona, hora, proxima, movil?: { fuera, segundos, limite } }
+export const leerEstado = () => (esDemo() ? sim.leerEstado() : pedir("/estado"));
+export const leerTomas = () => (esDemo() ? sim.leerTomas() : pedir("/tomas"));
+export const guardarTomas = (tomas) => (esDemo() ? sim.guardarTomas(tomas) : post("/tomas", tomas));
+export const leerHistorial = () => (esDemo() ? sim.leerHistorial() : pedir("/historial"));
+export const darPastilla = (id) => (esDemo() ? sim.darPastilla(id) : post("/pastilla", id ? { id } : {}));
+
+// Nuevas (la Pi tiene que añadirlas — ver README y Notion)
+export const bailar = () => (esDemo() ? sim.bailar() : post("/bailar"));
 export const cambiarLimiteMovil = (segundos) =>
-  pedir("/movil", { method: "POST", body: JSON.stringify({ limite: segundos }) });
+  esDemo() ? sim.cambiarLimiteMovil(segundos) : post("/movil", { limite: segundos });
+// Normalmente lo llama el Atajo del iPhone, no la app. La app solo lo usa en modo demo.
+export const instagram = (abierta) => (esDemo() ? sim.instagram(abierta) : post("/instagram", { abierta }));

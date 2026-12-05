@@ -11,7 +11,8 @@ export default function Camara({ ip, conectada }) {
 
   useEffect(() => setFallo(false), [ip, conectada]);
 
-  const disponible = conectada && !fallo;
+  const demo = api.esDemo();
+  const disponible = conectada && !fallo && !demo;
   const enVivo = (
     <View style={[estilos.etiqueta, { backgroundColor: disponible ? color.acento : color.apagado }]}>
       {disponible ? <View style={estilos.puntoVivo} /> : null}
@@ -49,7 +50,11 @@ export default function Camara({ ip, conectada }) {
           </View>
           <Text style={estilos.sinTitulo}>Cámara no disponible</Text>
           <Text style={estilos.sinTexto}>
-            {conectada ? "Kaira está encendida, pero su cámara no manda imagen." : "Cuando Kaira se conecte, verás aquí lo que ve."}
+            {demo
+              ? "Modo demo: la cámara solo funciona con la Pi."
+              : conectada
+                ? "Kaira está encendida, pero su cámara no manda imagen."
+                : "Cuando Kaira se conecte, verás aquí lo que ve."}
           </Text>
         </View>
       )}

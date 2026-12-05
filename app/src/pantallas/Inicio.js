@@ -21,7 +21,7 @@ const ESTADOS = {
 };
 const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira no responde" };
 
-export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAjustes }) {
+export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularInstagram, onAccion, onAbrirAjustes }) {
   const [mensaje, setMensaje] = useState("");
   const [enviando, setEnviando] = useState(null); // "pastilla" | "bailar" | null
 
@@ -30,6 +30,7 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAju
     try {
       await accion();
       setMensaje(ok);
+      onAccion?.();
     } catch (error) {
       setMensaje(error.message);
     } finally {
@@ -39,6 +40,7 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAju
   }
 
   const conectada = estado !== null;
+  const demo = api.esDemo();
   const info = conectada ? ESTADOS[estado.estado] ?? ESTADOS.ESPERANDO : SIN_CONEXION;
 
   return (
@@ -46,9 +48,9 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAju
       <View style={estilos.cabecera}>
         <Text style={estilos.titulo}>Kaira</Text>
         <View style={estilos.cabeceraDerecha}>
-          <View style={[estilos.chipEstado, { backgroundColor: conectada ? color.okSuave : color.acentoSuave }]}>
-            <View style={[estilos.punto, { backgroundColor: conectada ? color.ok : color.acento }]} />
-            <Text style={estilos.chipTexto}>{conectada ? "Conectada" : "Sin conexión"}</Text>
+          <View style={[estilos.chipEstado, { backgroundColor: demo ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
+            <View style={[estilos.punto, { backgroundColor: demo ? color.aviso : conectada ? color.ok : color.acento }]} />
+            <Text style={estilos.chipTexto}>{demo ? "Modo demo" : conectada ? "Conectada" : "Sin conexión"}</Text>
           </View>
           <Pressable onPress={onAbrirAjustes} style={estilos.botonAjustes} accessibilityLabel="Ajustes" accessibilityRole="button">
             <IconoAjustes tam={18} colorIcono={color.suave} />
@@ -104,7 +106,12 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAju
         </Tarjeta>
       ) : null}
 
-      <TiempoMovil movil={conectada ? estado.movil ?? null : null} limite={limite} onCambiarLimite={onCambiarLimite} />
+      <TiempoMovil
+        movil={conectada ? estado.movil ?? null : null}
+        limite={limite}
+        onCambiarLimite={onCambiarLimite}
+        onSimularInstagram={demo ? onSimularInstagram : null}
+      />
 
       <Camara ip={ip} conectada={conectada} />
     </ScrollView>

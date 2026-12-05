@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import * as api from "../api";
 import { color, radio } from "../tema";
 import Boton from "./Boton";
 
@@ -28,12 +29,15 @@ export default function Ajustes({ visible, ip, conectada, onConectar, onCerrar }
         />
         <Text style={estilos.ayuda}>En la Raspberry Pi: escribe <Text style={estilos.codigo}>hostname -I</Text> y copia el primer número.</Text>
 
-        <View style={[estilos.estado, { backgroundColor: conectada ? color.okSuave : color.acentoSuave }]}>
-          <View style={[estilos.punto, { backgroundColor: conectada ? color.ok : color.acento }]} />
-          <Text style={estilos.estadoTexto}>{conectada ? "Conectada a Kaira" : "Sin conexión con Kaira"}</Text>
+        <View style={[estilos.estado, { backgroundColor: api.esDemo() ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
+          <View style={[estilos.punto, { backgroundColor: api.esDemo() ? color.aviso : conectada ? color.ok : color.acento }]} />
+          <Text style={estilos.estadoTexto}>
+            {api.esDemo() ? "Modo demo: Kaira simulada" : conectada ? "Conectada a Kaira" : "Sin conexión con Kaira"}
+          </Text>
         </View>
 
         <Boton texto="Conectar" onPress={() => onConectar(ipEscrita)} />
+        <Boton texto="Probar sin la Pi (modo demo)" icono="🧪" tipo="suave" onPress={() => onConectar(api.DEMO)} estilo={{ marginTop: 10 }} />
         <Boton texto="Cerrar" tipo="secundario" onPress={onCerrar} estilo={{ marginTop: 10 }} />
       </KeyboardAvoidingView>
     </Modal>

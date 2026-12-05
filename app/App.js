@@ -25,6 +25,9 @@ export default function App() {
     pedirPermiso().catch(() => {});
   }, []);
 
+  const [refresco, setRefresco] = useState(0);
+  const refrescar = () => setTimeout(() => setRefresco((n) => n + 1), 150);
+
   // Preguntar a Kaira cómo está cada 2 s (lo usan Inicio y los avisos del pipí)
   useEffect(() => {
     let activo = true;
@@ -45,7 +48,7 @@ export default function App() {
       activo = false;
       clearInterval(intervalo);
     };
-  }, [ip]);
+  }, [ip, refresco]);
 
   function conectar(nueva) {
     api.setIp(nueva);
@@ -72,6 +75,8 @@ export default function App() {
             estado={estado}
             limite={limite}
             onCambiarLimite={cambiarLimite}
+            onSimularInstagram={(abierta) => api.instagram(abierta).then(refrescar).catch(() => {})}
+            onAccion={refrescar}
             onAbrirAjustes={() => setAjustes(true)}
           />
         ) : (
