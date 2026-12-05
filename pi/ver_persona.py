@@ -21,7 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 
 PUERTO = 8000
-ANCHO, ALTO = 1280, 720  # modo de la camara (16:9, campo completo)
+ANCHO, ALTO = 1920, 1080  # modo de la camara: el UNICO con el sensor entero (~110 deg); 1280x720 recorta
+FPS = 15                  # 15 en vez de 30: la mitad de CPU para descomprimir 1920x1080
 ANCHO_WEB = 1280         # ancho de la imagen que se manda al navegador (640 = menos Wi-Fi y CPU)
 CONFIANZA_MIN = 0.5      # 0..1: por debajo de esto no cuenta como persona
 PERIODO_DETECCION = 0.3  # segundos entre análisis (~3 por segundo)
@@ -44,10 +45,11 @@ def abrir_camara():
 
 
 cam = abrir_camara()
-# Modo panoramico nativo (16:9): campo de vision completo. Los modos 4:3 (640x480) recortan el centro.
+# 1920x1080 MJPG: el campo de vision completo del sensor (1280x720 y 640x480 recortan y descentran).
 cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
 cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
 cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+cam.set(cv2.CAP_PROP_FPS, FPS)
 print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
 
 candado = threading.Lock()

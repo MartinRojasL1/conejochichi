@@ -56,7 +56,8 @@ GIRO_MAX = 1000
 ZONA_MUERTA = 0.08
 PERDIDA_S = 1.0
 CLASE_PERSONA = 15
-ANCHO, ALTO = 1280, 720        # modo de la camara (16:9, campo completo; 640x480 recorta el centro)
+ANCHO, ALTO = 1920, 1080       # modo de la camara: el UNICO con el sensor entero (~110 deg); 1280x720 recorta
+FPS = 15                       # 15 en vez de 30: la mitad de CPU para descomprimir 1920x1080
 ANCHO_APP = 640                # ancho del video que se manda a la app (movil: menos Wi-Fi)
 
 # ---- Cola + dispensador (los mismos valores que en pastilla_hora.py) ------------------
@@ -283,6 +284,7 @@ def abrir_camara():
             cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
             cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
             cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+            cam.set(cv2.CAP_PROP_FPS, FPS)
             print(f"[camara] {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
             return cam
         cam.release()

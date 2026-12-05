@@ -4,13 +4,18 @@ Uso en la Pi (RPLIDAR C1 conectada por su adaptador USB):
   python3 camara_lidar.py                   lidar en /dev/ttyUSB0
   python3 camara_lidar.py /dev/ttyUSB1      otro puerto (mira con: ls /dev/ttyUSB*)
   - Navegador: http://<IP-de-la-Pi>:8000  -> camara con la persona + la lidar vista desde arriba
-  - http://<IP-de-la-Pi>:8000/persona     -> {"persona", "confianza", "angulo_deg", "distancia_m", "altura", "puntos", "lidar_hz"}
+  - http://<IP-de-la-Pi>:8000/persona     -> {"persona", "confianza", "angulo_deg", "distancia_m", "altura",
+                                              "puntos", "fuente", "lidar_hz"}
   - "altura" = fraccion del alto de la imagen que ocupa la persona: sirve para ajustar ALTURA_OBJETIVO
     (no mueve las ruedas, asi que se puede usar con el conejo en el suelo sin riesgo)
+  - "fuente" = "camara" (la camara la ve ahora) o "lidar" (la camara la perdio y la sigue solo la lidar)
 
 Como junta los dos sensores:
   - La camara (MobileNet-SSD) dice SI hay persona y EN QUE DIRECCION (centro del recuadro -> angulo).
   - La lidar mide la DISTANCIA en esa direccion: los puntos que caen dentro del ancho del recuadro.
+  - Si la camara la pierde (de cerca solo ve las piernas y parpadea), la lidar la sigue buscando
+    cerca de su ultima posicion durante MANTENER_S segundos. confianza y altura son las ultimas
+    que vio la camara. Si en ese tiempo la camara no la vuelve a ver -> persona = false.
 
 Angulos (los del contrato): 0 = delante, positivo = izquierda (como omega).
 La lidar mide en sentido horario desde su triangulo (0 = delante), asi que angulo = -theta.
@@ -19,7 +24,7 @@ Hay que MEDIR y poner abajo:
   CAM_X_M, CAM_Y_M  donde esta la camara respecto al centro de la lidar (la camara va en un ojo y la
                     lidar en el centro de la cabeza: hay desplazamiento lateral, se corrige el paralaje)
   DESFASE_DEG       hacia donde mira la camara respecto al 0 de la lidar
-  FOV_H_DEG         campo de vision horizontal de la camara
+  F_REL, CX_REL     lente de la camara (focal y centro optico, relativos al ancho de la imagen)
   La vista de la lidar ayuda a calibrar: muestra el objeto mas cercano delante y con que angulo
   lo ve la camara ("desde la camara"). Centrado en la imagen -> ese angulo es DESFASE_DEG.
 
@@ -41,10 +46,15 @@ import numpy as np
 # ---- Ajustes ------------------------------------------------------------------------------
 PUERTO = 8000
 PUERTO_LIDAR = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB0"
-ANCHO, ALTO = 1280, 720     # modo de la camara (16:9, campo completo)
+ANCHO, ALTO = 1920, 1080    # modo de la camara: el UNICO con el sensor entero (~110 deg). 1280x720 recorta
+                            #   ~15 % y descentrado; 640x480 recorta todavia mas
+FPS = 15                    # 15 en vez de 30: la mitad de CPU para descomprimir 1920x1080
 ANCHO_WEB = 1280            # ancho de la imagen que se manda al navegador (640 = menos Wi-Fi y CPU)
-FOV_H_DEG = 100.0           # MEDIR: campo de vision horizontal de la camara
-DESFASE_DEG = 0.0           # MEDIR: angulo de la camara respecto al 0 de la lidar (+ = izquierda)
+# Lente (medida 5/12 a 1920x1080 con dos botellas y un palo a angulos conocidos; modelo pinhole):
+F_REL = 0.348               # focal / ancho de la imagen (668 px a 1920)
+CX_REL = 0.512              # centro optico / ancho (la lente esta ~22 px a la derecha del centro)
+DESFASE_DEG = 1.75          # camara girada respecto al 0 de la lidar (+ = izquierda). Medido con la
+                            #   camara encima de la lidar, a mano: VOLVER A MEDIR al montarla en el ojo
 CAM_X_M = 0.0               # camara por delante del centro de la lidar (m, + = delante). Montada: 0.052
 CAM_Y_M = 0.0               # camara a la izquierda del centro de la lidar (m, + = izquierda). Montada:
                             #   +0.034 si va en el ojo izquierdo del conejo, -0.034 si va en el derecho
@@ -53,6 +63,9 @@ PERIODO_DETECCION = 0.3     # segundos entre analisis (~3 por segundo)
 CLASE_PERSONA = 15          # en MobileNet-SSD, la clase 15 es "person"
 FRACCION_CENTRAL = 0.6      # solo el 60 % central del recuadro para medir (evita el fondo)
 DIST_MIN_M, DIST_MAX_M = 0.15, 6.0
+MANTENER_S = 1.5            # si la camara pierde a la persona, la sigue solo con la lidar hasta 1,5 s
+RADIO_SEGUIR_M = 0.5        # la busca en la lidar a menos de 0,5 m de donde estaba (~1,5 m/s entre analisis)
+PUNTOS_MIN_SEGUIR = 3       # minimo de puntos de la lidar para darla por encontrada
 VUELTAS_ARRANQUE = 15       # vueltas que se descartan mientras el motor de la lidar se estabiliza
 ALCANCE_VISTA_M = 4.0       # radio de la vista de la lidar en el navegador
 CALIB_SECTOR_DEG = 60       # la vista muestra el objeto mas cercano dentro de +-60 deg (para calibrar)
@@ -170,24 +183,29 @@ def abrir_camara():
 
 
 cam = abrir_camara()
-# Modo panoramico nativo (16:9): campo de vision completo. Los modos 4:3 (640x480) recortan el centro.
+# 1920x1080 MJPG: el campo de vision completo del sensor (los modos mas pequenos recortan).
 cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
 cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
 cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+cam.set(cv2.CAP_PROP_FPS, FPS)
 print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
 
 candado = threading.Lock()
 ultima_imagen = None
 ultima_foto = None          # JPG de la camara con los recuadros
 ultima_vista = None         # JPG de la lidar vista desde arriba
-personas = []               # [{"caja", "conf", "angulo", "b1", "b2", "dist", "puntos", "altura"}]
+personas = []               # lo que ve la camara: [{"caja", "conf", "angulo", "b1", "b2", "dist", "puntos", "altura"}]
+objetivo = None             # la persona que se sigue: {"angulo", "dist", "conf", "altura", "puntos", "fuente", "t_camara"}
 
 
 def angulo_de_pixel(u, ancho):
     """Columna de la imagen -> angulo visto DESDE LA CAMARA (grados, + = izquierda, sin desfase).
-    Modelo de camara simple (pinhole)."""
-    fx = (ancho / 2) / math.tan(math.radians(FOV_H_DEG / 2))
-    return -math.degrees(math.atan((u - ancho / 2) / fx))
+    Modelo pinhole con el centro optico desplazado (CX_REL) y focal F_REL, medidos a 1920x1080."""
+    return -math.degrees(math.atan((u - CX_REL * ancho) / (F_REL * ancho)))
+
+
+BORDE_IZQ_DEG = angulo_de_pixel(0.0, 1.0)     # angulos de los bordes de la imagen (sin desfase)
+BORDE_DER_DEG = angulo_de_pixel(1.0, 1.0)
 
 
 def desde_camara(angulo_lidar, dist):
@@ -215,6 +233,21 @@ def medir(vuelta, b1, b2):
     return float(np.median(d[cerca])), float(np.median(a[cerca])), int(idx.size)
 
 
+def seguir_con_lidar(vuelta, angulo, dist):
+    """La camara la perdio: busca en la lidar los puntos a menos de RADIO_SEGUIR_M de su ultima
+    posicion. Devuelve (angulo_deg, distancia_m, puntos) o None si no hay bastantes puntos."""
+    if vuelta is None:
+        return None
+    a, d = np.radians(vuelta[:, 0]), vuelta[:, 1]
+    x, y = d * np.cos(a), d * np.sin(a)
+    x0, y0 = dist * math.cos(math.radians(angulo)), dist * math.sin(math.radians(angulo))
+    m = (np.hypot(x - x0, y - y0) <= RADIO_SEGUIR_M) & (d >= DIST_MIN_M) & (d <= DIST_MAX_M)
+    if m.sum() < PUNTOS_MIN_SEGUIR:
+        return None
+    xm, ym = float(np.median(x[m])), float(np.median(y[m]))
+    return math.degrees(math.atan2(ym, xm)), math.hypot(xm, ym), int(m.sum())
+
+
 def capturar():
     """Lee la camara y prepara el JPG con los recuadros, el angulo y la distancia."""
     global ultima_imagen, ultima_foto
@@ -226,6 +259,7 @@ def capturar():
         with candado:
             ultima_imagen = imagen
             vistas = list(personas)
+            obj = objetivo
         f = min(1.0, ANCHO_WEB / imagen.shape[1])
         dibujo = cv2.resize(imagen, (int(imagen.shape[1] * f), int(imagen.shape[0] * f)))
         for p in vistas:
@@ -235,6 +269,9 @@ def capturar():
             texto += f"  altura {p['altura']:.2f}"
             cv2.rectangle(dibujo, (x1, y1), (x2, y2), (0, 220, 0), 2)
             cv2.putText(dibujo, texto, (x1, max(25, y1 - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 220, 0), 2)
+        if obj is not None and obj["fuente"] == "lidar":
+            cv2.putText(dibujo, f"siguiendo con lidar: {obj['angulo']:+.0f} deg  {obj['dist']:.2f} m",
+                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 255), 2)
         ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if ok:
             with candado:
@@ -242,9 +279,10 @@ def capturar():
 
 
 def detectar():
-    """~3 veces por segundo: busca personas y mide con la lidar en su direccion."""
-    global personas
-    antes = False
+    """~3 veces por segundo: busca personas y mide con la lidar en su direccion.
+    Si la camara la pierde, la sigue con la lidar hasta MANTENER_S segundos."""
+    global personas, objetivo
+    antes = None
     while True:
         with candado:
             imagen = ultima_imagen
@@ -273,16 +311,30 @@ def detectar():
                            "altura": (y2 - y1) / alto,   # fraccion del alto de la imagen (ALTURA_OBJETIVO)
                            "b1": b1, "b2": b2, "dist": dist, "puntos": puntos})
         nuevas.sort(key=lambda p: p["caja"][3] - p["caja"][1], reverse=True)   # la mas grande primero
+        ahora = time.monotonic()
+        if nuevas:                                   # la camara la ve: manda la camara
+            p = nuevas[0]
+            obj = {"angulo": p["angulo"], "dist": p["dist"], "conf": p["conf"], "altura": p["altura"],
+                   "puntos": p["puntos"], "fuente": "camara", "t_camara": ahora}
+        elif (objetivo is not None and objetivo["dist"] is not None
+              and ahora - objetivo["t_camara"] < MANTENER_S):   # la perdio hace poco: la sigue la lidar
+            seguida = seguir_con_lidar(vuelta, objetivo["angulo"], objetivo["dist"])
+            obj = None if seguida is None else dict(objetivo, angulo=seguida[0], dist=seguida[1],
+                                                    puntos=seguida[2], fuente="lidar")
+        else:
+            obj = None
         with candado:
             personas = nuevas
-        if bool(nuevas) != antes:
-            if nuevas:
-                p = nuevas[0]
-                d = f"{p['dist']:.2f} m" if p["dist"] is not None else "sin lidar"
-                print(f"persona: SI  {p['angulo']:+.0f} deg  {d}")
-            else:
+            objetivo = obj
+        estado = obj["fuente"] if obj else None
+        if estado != antes:
+            if obj is None:
                 print("persona: NO")
-            antes = bool(nuevas)
+            else:
+                d = f"{obj['dist']:.2f} m" if obj["dist"] is not None else "sin lidar"
+                quien = "camara" if estado == "camara" else "solo lidar"
+                print(f"persona: SI ({quien})  {obj['angulo']:+.0f} deg  {d}")
+            antes = estado
         time.sleep(PERIODO_DETECCION)
 
 
@@ -316,12 +368,13 @@ def dibujar_lidar():
         vuelta, hz = lidar.ultima()
         with candado:
             vistas = list(personas)
+            obj = objetivo
         img = np.full((TAM_VISTA, TAM_VISTA, 3), 25, np.uint8)
         for r in range(1, int(ALCANCE_VISTA_M) + 1):                     # circulos cada metro
             cv2.circle(img, (c, c), int(r * escala), (60, 60, 60), 1)
             cv2.putText(img, f"{r} m", (c + 4, c - int(r * escala) + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (90, 90, 90), 1)
-        for lado in (-1, 1):                                              # campo de vision de la camara
-            cv2.line(img, *rayo_camara(lado * FOV_H_DEG / 2), (0, 160, 200), 1)
+        for borde in (BORDE_IZQ_DEG, BORDE_DER_DEG):                      # campo de vision de la camara
+            cv2.line(img, *rayo_camara(borde), (0, 160, 200), 1)
         if vuelta is not None:
             for a, d in vuelta:
                 if d <= ALCANCE_VISTA_M:
@@ -330,8 +383,14 @@ def dibujar_lidar():
             color = (0, 230, 0) if k == 0 else (0, 120, 0)
             for b in (p["b1"], p["b2"]):
                 cv2.line(img, *rayo_camara(b), color, 1)
-            if p["dist"] is not None:
+            if k > 0 and p["dist"] is not None:
                 cv2.circle(img, a_pixel(p["angulo"], p["dist"]), 8, color, 2)
+        if obj is not None and obj["dist"] is not None:                   # la que se sigue:
+            color = (0, 230, 0) if obj["fuente"] == "camara" else (255, 0, 255)   # verde camara, magenta lidar
+            cv2.circle(img, a_pixel(obj["angulo"], obj["dist"]), 8, color, 2)
+            if obj["fuente"] == "lidar":
+                cv2.circle(img, a_pixel(obj["angulo"], obj["dist"]),
+                           int(RADIO_SEGUIR_M * escala), (120, 0, 120), 1)        # zona donde la busca
         cerca = None                                                      # para calibrar DESFASE_DEG
         if vuelta is not None:
             a, d = vuelta[:, 0], vuelta[:, 1]
@@ -407,7 +466,7 @@ class Web(BaseHTTPRequestHandler):
             self.mjpeg("lidar")
         elif self.path == "/persona":
             with candado:
-                p = personas[0] if personas else None
+                p = objetivo
             _, hz = lidar.ultima()
             datos = {"persona": p is not None,
                      "confianza": round(p["conf"], 2) if p else 0.0,
@@ -415,6 +474,7 @@ class Web(BaseHTTPRequestHandler):
                      "distancia_m": round(p["dist"], 2) if p and p["dist"] is not None else None,
                      "altura": round(p["altura"], 2) if p else None,
                      "puntos": p["puntos"] if p else 0,
+                     "fuente": p["fuente"] if p else None,
                      "lidar_hz": round(hz, 1)}
             cuerpo = json.dumps(datos).encode()
             self.send_response(200)
