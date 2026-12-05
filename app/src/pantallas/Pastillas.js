@@ -73,6 +73,7 @@ export default function Pastillas({ ip }) {
       refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargar} />}
     >
       <Text style={estilos.titulo}>Pastillas</Text>
+      <Text style={estilos.subtitulo}>🔔 Kaira te avisa 1 minuto antes de cada toma.</Text>
       {error ? <Text style={estilos.error}>{error}</Text> : null}
 
       <Tarjeta titulo="TOMAS DE CADA DÍA">
@@ -90,7 +91,10 @@ export default function Pastillas({ ip }) {
             </View>
             <Switch
               value={toma.activa}
-              trackColor={{ true: color.acento }}
+              trackColor={{ false: color.borde, true: color.acento }}
+              thumbColor="#ffffff"
+              activeThumbColor="#ffffff"
+              ios_backgroundColor={color.borde}
               onValueChange={(activa) =>
                 guardar(tomas.map((t) => (t.id === toma.id ? { ...t, activa } : t)))
               }
@@ -131,12 +135,13 @@ export default function Pastillas({ ip }) {
 
 const estilos = StyleSheet.create({
   contenido: { padding: 20, paddingBottom: 40 },
-  titulo: { fontSize: 32, fontWeight: "800", color: color.texto, marginBottom: 18 },
-  error: { color: "#d9534f", marginBottom: 12 },
+  titulo: { fontSize: 34, fontWeight: "800", color: color.texto },
+  subtitulo: { fontSize: 15, color: color.suave, marginTop: 4, marginBottom: 18 },
+  error: { color: color.peligro, marginBottom: 12 },
   vacio: { color: color.suave, paddingVertical: 8 },
   toma: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
   separador: { borderTopWidth: 1, borderTopColor: color.borde },
-  tomaHora: { fontSize: 26, fontWeight: "700", color: color.texto, width: 92 },
+  tomaHora: { fontSize: 26, fontWeight: "800", color: color.acento, width: 92 },
   tomaNombre: { fontSize: 17, fontWeight: "600", color: color.texto },
   tomaDosis: { fontSize: 14, color: color.suave, marginTop: 2 },
   apagada: { color: color.apagado },

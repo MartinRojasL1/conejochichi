@@ -86,6 +86,6 @@ const estilos = StyleSheet.create({
     marginBottom: 16,
   },
   hora: { fontSize: 40, fontWeight: "600", textAlign: "center" },
-  error: { color: "#d9534f", minHeight: 22, marginBottom: 8, textAlign: "center" },
-  borrar: { color: "#d9534f", textAlign: "center", marginTop: 24, fontSize: 16 },
+  error: { color: color.peligro, minHeight: 22, marginBottom: 8, textAlign: "center" },
+  borrar: { color: color.peligro, textAlign: "center", marginTop: 24, fontSize: 16 },
 });

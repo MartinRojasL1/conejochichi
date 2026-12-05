@@ -53,7 +53,22 @@ npx expo install react-native-webview expo-notifications
 npx expo start
 ```
 
-Escanea el QR con Expo Go y pon la IP de la Pi en la pantalla de Inicio.
+Escanea el QR con Expo Go y pon la IP de la Pi en Ajustes (la rueda arriba a la derecha).
+
+#### Lo que la app necesita de la Pi (nuevo)
+
+La app ya está lista para esto; si la Pi aún no lo tiene, enseña "falta en la Pi" y no se rompe.
+
+| Qué | Dónde | Formato |
+| --- | --- | --- |
+| Bailar | `POST /bailar` | responde `{"ok": true}`; mientras baila, `/estado` → `"estado": "BAILANDO"` |
+| Tiempo con el móvil | `GET /estado` → campo nuevo `movil` | `{"fuera": true, "segundos": 236, "limite": 300}` (fuera = el móvil no está en su camita) |
+| Cambiar el límite | `POST /movil` | cuerpo `{"limite": 300}` (segundos; la app ofrece 30 s, 5, 15 y 30 min) |
+| Estados nuevos | `GET /estado` → `estado` | `"AVISO"` (falta 1 min para el pipí) y `"PIPI"` (lo está haciendo) |
+
+Avisos del móvil (notificaciones locales):
+- 1 minuto antes de cada toma y a la hora de la toma.
+- "¡Voy a hacer pipí!" 1 minuto antes del límite del móvil. Se programa cuando la app ve el móvil fuera de la camita, así llega aunque estés en Instagram con la app cerrada.
 
 ### `cad/`
 

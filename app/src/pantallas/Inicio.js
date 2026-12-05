@@ -1,152 +1,137 @@
-import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { WebView } from "react-native-webview";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as api from "../api";
 import Boton from "../componentes/Boton";
+import Camara from "../componentes/Camara";
+import Conejo from "../componentes/Conejo";
+import { IconoAjustes } from "../componentes/Iconos";
 import Tarjeta from "../componentes/Tarjeta";
-import { color, radio } from "../tema";
+import TiempoMovil from "../componentes/TiempoMovil";
+import { color, sombra } from "../tema";
 
-// Cómo mostrar cada estado que manda la Pi
+// Cómo se ve Kaira en cada estado que manda la Pi
 const ESTADOS = {
-  ESPERANDO: { emoji: "💤", texto: "Esperando" },
-  SIGUIENDO: { emoji: "🐾", texto: "Siguiéndote" },
-  CERCA: { emoji: "🥰", texto: "A tu lado" },
-  PASTILLA: { emoji: "💊", texto: "Dando una pastilla" },
+  ESPERANDO: { cara: "dormida", deco: "z z", texto: "Echando una siesta" },
+  SIGUIENDO: { cara: "atenta", deco: null, texto: "Siguiéndote", botar: true },
+  CERCA: { cara: "feliz", deco: "♥", texto: "A tu lado" },
+  PASTILLA: { cara: "guino", deco: "💊", texto: "Dándote tu pastilla" },
+  BAILANDO: { cara: "feliz", deco: "♪ ♫", texto: "¡Bailando!", botar: true },
+  AVISO: { cara: "enfadada", deco: "!", texto: "Suelta el móvil…" },
+  PIPI: { cara: "enfadada", deco: "💦", texto: "¡Ha hecho pipí!" },
 };
+const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira no responde" };
 
-export default function Inicio({ ip, onCambiarIp }) {
-  const [estado, setEstado] = useState(null); // null = sin conexión
+export default function Inicio({ ip, estado, limite, onCambiarLimite, onAbrirAjustes }) {
   const [mensaje, setMensaje] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [ipEscrita, setIpEscrita] = useState(ip);
+  const [enviando, setEnviando] = useState(null); // "pastilla" | "bailar" | null
 
-  // Preguntar a Kaira cómo está cada 2 s
-  useEffect(() => {
-    let activo = true;
-    async function preguntar() {
-      try {
-        const datos = await api.leerEstado();
-        if (activo) setEstado(datos);
-      } catch {
-        if (activo) setEstado(null);
-      }
-    }
-    preguntar();
-    const intervalo = setInterval(preguntar, 2000);
-    return () => {
-      activo = false;
-      clearInterval(intervalo);
-    };
-  }, [ip]);
-
-  async function pastillaAhora() {
-    setEnviando(true);
+  async function enviar(que, accion, ok) {
+    setEnviando(que);
     try {
-      await api.darPastilla();
-      setMensaje("¡Ahí va tu pastilla! 💊");
+      await accion();
+      setMensaje(ok);
     } catch (error) {
       setMensaje(error.message);
     } finally {
-      setEnviando(false);
+      setEnviando(null);
       setTimeout(() => setMensaje(""), 4000);
     }
   }
 
   const conectada = estado !== null;
-  const info = ESTADOS[estado?.estado] ?? { emoji: "❔", texto: "Sin conexión" };
+  const info = conectada ? ESTADOS[estado.estado] ?? ESTADOS.ESPERANDO : SIN_CONEXION;
 
   return (
     <ScrollView contentContainerStyle={estilos.contenido}>
       <View style={estilos.cabecera}>
-        <Text style={estilos.titulo}>🐰 Kaira</Text>
-        <View style={[estilos.pastilla, { backgroundColor: conectada ? "#e3f4ea" : "#eee" }]}>
-          <View style={[estilos.punto, { backgroundColor: conectada ? color.ok : color.apagado }]} />
-          <Text style={estilos.textoPastilla}>{conectada ? "Conectada" : "Sin conexión"}</Text>
+        <Text style={estilos.titulo}>Kaira</Text>
+        <View style={estilos.cabeceraDerecha}>
+          <View style={[estilos.chipEstado, { backgroundColor: conectada ? color.okSuave : color.acentoSuave }]}>
+            <View style={[estilos.punto, { backgroundColor: conectada ? color.ok : color.acento }]} />
+            <Text style={estilos.chipTexto}>{conectada ? "Conectada" : "Sin conexión"}</Text>
+          </View>
+          <Pressable onPress={onAbrirAjustes} style={estilos.botonAjustes} accessibilityLabel="Ajustes" accessibilityRole="button">
+            <IconoAjustes tam={18} colorIcono={color.suave} />
+          </Pressable>
         </View>
       </View>
 
-      <Tarjeta>
-        <View style={estilos.estadoFila}>
-          <Text style={estilos.emoji}>{info.emoji}</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={estilos.estadoTexto}>{conectada ? info.texto : "Kaira no responde"}</Text>
-            <Text style={estilos.estadoSub}>
-              {conectada
-                ? `${estado.persona ? "Te está viendo" : "No ve a nadie"} · ${estado.hora}`
-                : "¿Está encendida y en la misma Wi-Fi?"}
-            </Text>
-          </View>
-        </View>
+      {/* Kaira grande: su cara cambia con el estado */}
+      <Tarjeta estilo={estilos.heroe}>
+        <Conejo tam={150} cara={info.cara} deco={info.deco} botar={!!info.botar} />
+        <Text style={estilos.estadoTexto}>{info.texto}</Text>
+        <Text style={estilos.estadoSub}>
+          {conectada
+            ? `${estado.persona ? "Te está viendo" : "No ve a nadie"} · ${estado.hora}`
+            : "¿Está encendida y en la misma Wi-Fi?"}
+        </Text>
+        {!conectada ? (
+          <Text style={estilos.enlace} onPress={onAbrirAjustes}>
+            Cambiar la dirección de Kaira
+          </Text>
+        ) : null}
       </Tarjeta>
 
+      <View style={estilos.acciones}>
+        <Boton
+          texto="Pastilla ahora"
+          icono="💊"
+          onPress={() => enviar("pastilla", () => api.darPastilla(), "¡Ahí va tu pastilla!")}
+          cargando={enviando === "pastilla"}
+          estilo={{ flex: 1 }}
+        />
+        <Boton
+          texto="¡Baila!"
+          icono="💃"
+          tipo="suave"
+          onPress={() => enviar("bailar", api.bailar, "¡Kaira está bailando!")}
+          cargando={enviando === "bailar"}
+          estilo={{ flex: 1 }}
+        />
+      </View>
+      <Text style={estilos.mensaje}>{mensaje}</Text>
+
       {conectada && estado.proxima ? (
-        <Tarjeta titulo="PRÓXIMA TOMA">
-          <Text style={estilos.proximaHora}>{estado.proxima.hora}</Text>
-          <Text style={estilos.proximaNombre}>
-            {estado.proxima.nombre}
-            {estado.proxima.dosis ? ` · ${estado.proxima.dosis}` : ""}
-          </Text>
+        <Tarjeta titulo="PRÓXIMA PASTILLA">
+          <View style={estilos.proximaFila}>
+            <Text style={estilos.proximaHora}>{estado.proxima.hora}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={estilos.proximaNombre}>{estado.proxima.nombre}</Text>
+              {estado.proxima.dosis ? <Text style={estilos.proximaDosis}>{estado.proxima.dosis}</Text> : null}
+            </View>
+          </View>
+          <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes.</Text>
         </Tarjeta>
       ) : null}
 
-      <Tarjeta titulo="LO QUE VE KAIRA" estilo={{ padding: 0, overflow: "hidden" }}>
-        {conectada ? (
-          <WebView
-            key={ip}
-            style={estilos.camara}
-            scrollEnabled={false}
-            originWhitelist={["*"]}
-            source={{
-              html: `<html><body style="margin:0;background:#000"><img src="${api.urlVideo()}" style="width:100%;height:100%;object-fit:cover"></body></html>`,
-            }}
-          />
-        ) : (
-          <View style={[estilos.camara, estilos.sinCamara]}>
-            <Text style={{ color: color.suave }}>Sin imagen</Text>
-          </View>
-        )}
-      </Tarjeta>
+      <TiempoMovil movil={conectada ? estado.movil ?? null : null} limite={limite} onCambiarLimite={onCambiarLimite} />
 
-      <Boton texto="Dar una pastilla ahora" onPress={pastillaAhora} cargando={enviando} />
-      <Text style={estilos.mensaje}>{mensaje}</Text>
-
-      <Tarjeta titulo="CONEXIÓN" estilo={{ marginTop: 10 }}>
-        <View style={estilos.ipFila}>
-          <TextInput
-            style={estilos.ip}
-            value={ipEscrita}
-            onChangeText={setIpEscrita}
-            keyboardType="numbers-and-punctuation"
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="IP de la Pi"
-          />
-          <Boton texto="Conectar" tipo="secundario" onPress={() => onCambiarIp(ipEscrita)} estilo={{ paddingHorizontal: 16 }} />
-        </View>
-      </Tarjeta>
+      <Camara ip={ip} conectada={conectada} />
     </ScrollView>
   );
 }
 
 const estilos = StyleSheet.create({
   contenido: { padding: 20, paddingBottom: 40 },
-  cabecera: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 },
-  titulo: { fontSize: 32, fontWeight: "800", color: color.texto },
-  pastilla: { flexDirection: "row", alignItems: "center", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
+  cabecera: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
+  titulo: { fontSize: 34, fontWeight: "800", color: color.texto },
+  cabeceraDerecha: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chipEstado: { flexDirection: "row", alignItems: "center", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
   punto: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  textoPastilla: { fontSize: 13, color: color.texto },
-  estadoFila: { flexDirection: "row", alignItems: "center" },
-  emoji: { fontSize: 44, marginRight: 14 },
-  estadoTexto: { fontSize: 22, fontWeight: "700", color: color.texto },
-  estadoSub: { fontSize: 14, color: color.suave, marginTop: 2 },
-  proximaHora: { fontSize: 36, fontWeight: "700", color: color.acento },
-  proximaNombre: { fontSize: 16, color: color.texto, marginTop: 2 },
-  camara: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000", borderRadius: radio },
-  sinCamara: { alignItems: "center", justifyContent: "center", backgroundColor: "#eee" },
-  mensaje: { textAlign: "center", color: color.suave, minHeight: 24, marginTop: 8 },
-  ipFila: { flexDirection: "row", alignItems: "center", gap: 10 },
-  ip: {
-    flex: 1, borderWidth: 1, borderColor: color.borde, borderRadius: 12,
-    padding: 12, fontSize: 16, color: color.texto, backgroundColor: color.fondo,
+  chipTexto: { fontSize: 13, fontWeight: "600", color: color.texto },
+  botonAjustes: {
+    width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
+    backgroundColor: color.tarjeta, borderWidth: 1, borderColor: color.borde, ...sombra,
   },
+  heroe: { alignItems: "center", paddingVertical: 22, backgroundColor: color.acentoSuave, borderColor: "#f6d3da" },
+  estadoTexto: { fontSize: 24, fontWeight: "800", color: color.texto, marginTop: 8 },
+  estadoSub: { fontSize: 15, color: color.suave, marginTop: 4 },
+  enlace: { fontSize: 15, color: color.acento, fontWeight: "700", marginTop: 12 },
+  acciones: { flexDirection: "row", gap: 10 },
+  mensaje: { textAlign: "center", color: color.suave, minHeight: 18, marginTop: 6, marginBottom: 4 },
+  proximaFila: { flexDirection: "row", alignItems: "center", gap: 14 },
+  proximaHora: { fontSize: 40, fontWeight: "800", color: color.acento },
+  proximaNombre: { fontSize: 18, fontWeight: "700", color: color.texto },
+  proximaDosis: { fontSize: 15, color: color.suave, marginTop: 2 },
+  nota: { fontSize: 13, color: color.suave, marginTop: 10 },
 });

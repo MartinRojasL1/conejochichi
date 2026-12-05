@@ -20,6 +20,7 @@ async function pedir(ruta, opciones = {}) {
       headers: { "Content-Type": "application/json" },
       signal: control.signal,
     });
+    if (respuesta.status === 404) throw new Error("Kaira todavía no sabe hacer esto (falta en la Pi)");
     const datos = await respuesta.json();
     if (!respuesta.ok) throw new Error(datos.error || `Error ${respuesta.status}`);
     return datos;
@@ -31,6 +32,7 @@ async function pedir(ruta, opciones = {}) {
   }
 }
 
+// GET /estado → { estado, persona, hora, proxima, movil?: { fuera, segundos, limite } }
 export const leerEstado = () => pedir("/estado");
 export const leerTomas = () => pedir("/tomas");
 export const guardarTomas = (tomas) =>
@@ -38,3 +40,8 @@ export const guardarTomas = (tomas) =>
 export const leerHistorial = () => pedir("/historial");
 export const darPastilla = (id) =>
   pedir("/pastilla", { method: "POST", body: JSON.stringify(id ? { id } : {}) });
+
+// Nuevas (la Pi tiene que añadirlas — ver README de app/)
+export const bailar = () => pedir("/bailar", { method: "POST", body: "{}" });
+export const cambiarLimiteMovil = (segundos) =>
+  pedir("/movil", { method: "POST", body: JSON.stringify({ limite: segundos }) });
