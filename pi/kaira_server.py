@@ -17,6 +17,11 @@ API (puerto 8080):
   POST /pastilla    soltar una pastilla ahora  (cuerpo opcional: {"id": "<id de la toma>"})
   GET  /video       vídeo de la cámara (MJPEG) con el recuadro de la persona
   GET  /foto        la última imagen (JPG)
+  POST /instagram   {"abierta": true|false}  (lo manda el Atajo del iPhone al abrir/cerrar Instagram)
+  POST /movil       {"limite": <segundos>}   tiempo máximo en Instagram antes del pipí
+  /estado añade "movil": {"fuera", "segundos", "limite"} y los estados "AVISO" y "PIPI"
+
+Aviso al móvil por ntfy (opcional): KAIRA_NTFY=<canal> python3 kaira_server.py
 
 Necesita en la misma carpeta: motor_test.py, MobileNetSSD_deploy.prototxt, MobileNetSSD_deploy.caffemodel
 """
@@ -26,6 +31,7 @@ import sys
 import threading
 import time
 import uuid
+import urllib.request
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -65,6 +71,10 @@ ultima_imagen = None
 ultima_foto = None
 caja = None
 ocupado = threading.Event()        # activo mientras suelta una pastilla: las ruedas no se mueven
+
+# ---- Tiempo en Instagram (Atajo del iPhone -> POST /instagram) ------------------------
+NTFY_CANAL = os.environ.get("KAIRA_NTFY", "")   # vacío = sin avisos por ntfy
+movil = {"desde": None, "limite": 300}          # desde = time.time() al abrir Instagram
 
 
 # =========================================================================== hardware
@@ -216,6 +226,45 @@ def vigilar_reloj():
         time.sleep(1)
 
 
+def estado_movil():
+    """(segundos en Instagram, limite, estado forzado o None). Aviso a mitad de tiempo, como mucho 1 min antes."""
+    with candado:
+        desde, limite = movil["desde"], movil["limite"]
+    if desde is None:
+        return 0, limite, None
+    segundos = int(time.time() - desde)
+    antes = min(60, round(limite / 2))
+    if segundos >= limite:
+        return segundos, limite, "PIPI"
+    if segundos >= limite - antes:
+        return segundos, limite, "AVISO"
+    return segundos, limite, None
+
+
+def avisar(texto):
+    if not NTFY_CANAL:
+        return
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            f"https://ntfy.sh/{NTFY_CANAL}", data=texto.encode(), headers={"Title": "Kaira"}), timeout=5)
+    except Exception as e:
+        print("[ntfy] no se pudo avisar:", e)
+
+
+def vigilar_movil():
+    """Cada segundo: avisa por ntfy al entrar en AVISO y en PIPI (una vez por cada sesión de Instagram)."""
+    avisado = None
+    while True:
+        segundos, limite, forzado = estado_movil()
+        if forzado is None:
+            avisado = None
+        elif forzado != avisado:
+            avisado = forzado
+            print(f"[movil] {forzado} ({segundos}/{limite} s)")
+            avisar("¡Voy a hacer pipí en un momento!" if forzado == "AVISO" else "¡Kaira está haciendo pipí! Deja Instagram.")
+        time.sleep(1)
+
+
 # =========================================================================== cámara y seguimiento
 red = None
 _prototxt = os.path.join(CARPETA, "MobileNetSSD_deploy.prototxt")
@@ -354,6 +403,12 @@ class Api(BaseHTTPRequestHandler):
                 datos = dict(estado)
             datos["hora"] = datetime.now().strftime("%H:%M")
             datos["proxima"] = proxima_toma()
+            segundos, limite, forzado = estado_movil()
+            with candado:
+                fuera = movil["desde"] is not None
+            datos["movil"] = {"fuera": fuera, "segundos": segundos, "limite": limite}
+            if forzado and datos["estado"] != "PASTILLA":
+                datos["estado"] = forzado
             self.responder(200, datos)
         elif self.path == "/tomas":
             self.responder(200, tomas)
@@ -399,6 +454,23 @@ class Api(BaseHTTPRequestHandler):
                     return
                 threading.Thread(target=dar_pastilla, args=(toma, "app"), daemon=True).start()
                 self.responder(200, {"ok": True})
+            elif self.path == "/instagram":
+                abierta = bool(self.leer_cuerpo().get("abierta"))
+                with candado:
+                    if abierta and movil["desde"] is None:
+                        movil["desde"] = time.time()
+                    elif not abierta:
+                        movil["desde"] = None
+                print("[movil] Instagram", "abierta" if abierta else "cerrada")
+                self.responder(200, {"abierta": abierta})
+            elif self.path == "/movil":
+                limite = int(self.leer_cuerpo()["limite"])
+                if not 10 <= limite <= 24 * 3600:
+                    raise ValueError("limite entre 10 s y 24 h")
+                with candado:
+                    movil["limite"] = limite
+                print(f"[movil] limite {limite} s")
+                self.responder(200, {"limite": limite})
             else:
                 self.responder(404, {"error": "no existe"})
         except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as e:
@@ -410,6 +482,7 @@ if __name__ == "__main__":
     threading.Thread(target=capturar, args=(camara,), daemon=True).start()
     threading.Thread(target=seguir, daemon=True).start()
     threading.Thread(target=vigilar_reloj, daemon=True).start()
+    threading.Thread(target=vigilar_movil, daemon=True).start()
     print(f"Kaira lista{' (SIMULADO)' if SIM else ''}. App -> puerto {PUERTO}. Ctrl+C para parar.")
     try:
         ThreadingHTTPServer(("0.0.0.0", PUERTO), Api).serve_forever()
