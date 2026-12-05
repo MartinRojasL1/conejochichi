@@ -65,7 +65,7 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
           );
         })}
       </View>
-      <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes de que haga pipí.</Text>
+      <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes de que haga pipí (con 30 s, a los 15 s).</Text>
     </Tarjeta>
   );
 }

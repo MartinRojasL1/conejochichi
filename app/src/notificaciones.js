@@ -53,7 +53,7 @@ export async function programarTomas(tomas) {
   }
 }
 
-// Instagram abierta: programa el aviso "voy a hacer pipí" 1 minuto antes del límite.
+// Instagram abierta: programa el aviso "voy a hacer pipí" antes del límite.
 // Se programa con tiempo, así llega aunque estés en Instagram con la app de Kaira cerrada.
 let pipiProgramado = null; // `${inicio}-${limite}` del aviso que ya está programado
 
@@ -71,12 +71,15 @@ export async function vigilarPipi(movil) {
   pipiProgramado = clave;
   await cancelarLosQueEmpiezanPor("pipi-");
 
-  const hastaAviso = movil.limite - 60 - movil.segundos;
+  // Aviso 1 minuto antes; con límites cortos (demo de 30 s) avisa a mitad de tiempo
+  const antes = Math.min(60, Math.round(movil.limite / 2));
+  const queda = antes >= 60 ? "1 minuto" : `${antes} segundos`;
+  const hastaAviso = movil.limite - antes - movil.segundos;
   const hastaPipi = movil.limite - movil.segundos;
   if (hastaAviso > 0) {
     await Notifications.scheduleNotificationAsync({
       identifier: "pipi-aviso",
-      content: { title: "⚠️ ¡Voy a hacer pipí!", body: "Llevas mucho rato en Instagram. Ciérrala: te queda 1 minuto. — Kaira 🐰", sound: true },
+      content: { title: "⚠️ ¡Voy a hacer pipí!", body: `Llevas mucho rato en Instagram. Ciérrala: te queda ${queda}. — Kaira 🐰`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(hastaAviso) },
     });
   }
