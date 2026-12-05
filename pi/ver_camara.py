@@ -1,3 +1,4 @@
+import socket
 import sys
 import threading
 import time
@@ -6,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 
 PUERTO = 8000
+ANCHO, ALTO = 1280, 720  # modo de la camara (16:9, campo completo)
+ANCHO_WEB = 1280         # ancho de la imagen que se manda al navegador (640 = menos Wi-Fi y CPU)
 
 
 def abrir_camara():
@@ -20,8 +23,11 @@ def abrir_camara():
 
 
 cam = abrir_camara()
-cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+# Modo panoramico nativo (16:9): campo de vision completo. Los modos 4:3 (640x480) recortan el centro.
+cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
+cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
 ultima_foto = None
 candado = threading.Lock()
 
@@ -33,10 +39,24 @@ def capturar():
         if not ok:
             time.sleep(0.1)
             continue
+        if imagen.shape[1] > ANCHO_WEB:
+            imagen = cv2.resize(imagen, (ANCHO_WEB, int(imagen.shape[0] * ANCHO_WEB / imagen.shape[1])))
         ok, jpg = cv2.imencode(".jpg", imagen, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if ok:
             with candado:
                 ultima_foto = jpg.tobytes()
+
+
+def mi_ip():
+    """IP de la Pi en la red, para imprimir la direccion correcta."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "<IP-de-la-Pi>"
+    finally:
+        s.close()
 
 
 class Web(BaseHTTPRequestHandler):
@@ -46,7 +66,8 @@ class Web(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
             html = (b"<html><body style='margin:0;background:#000'>"
-                    b"<img src='/video' style='width:100%'></body></html>")
+                    b"<img src='/video' style='display:block;margin:auto;max-width:100%;max-height:100vh'>"
+                    b"</body></html>")
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -70,5 +91,5 @@ class Web(BaseHTTPRequestHandler):
 
 
 threading.Thread(target=capturar, daemon=True).start()
-print(f"Abre en el portatil: http://antareshost.local:{PUERTO}   (Ctrl+C para parar)")
+print(f"Abre en el portatil: http://{mi_ip()}:{PUERTO}   (Ctrl+C para parar)")
 ThreadingHTTPServer(("0.0.0.0", PUERTO), Web).serve_forever()

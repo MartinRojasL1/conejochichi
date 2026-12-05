@@ -1,0 +1,441 @@
+"""camara_lidar.py — la camara detecta a la persona y la lidar mide a que distancia esta.
+
+Uso en la Pi (RPLIDAR C1 conectada por su adaptador USB):
+  python3 camara_lidar.py                   lidar en /dev/ttyUSB0
+  python3 camara_lidar.py /dev/ttyUSB1      otro puerto (mira con: ls /dev/ttyUSB*)
+  - Navegador: http://<IP-de-la-Pi>:8000  -> camara con la persona + la lidar vista desde arriba
+  - http://<IP-de-la-Pi>:8000/persona     -> {"persona", "confianza", "angulo_deg", "distancia_m", "altura", "puntos", "lidar_hz"}
+  - "altura" = fraccion del alto de la imagen que ocupa la persona: sirve para ajustar ALTURA_OBJETIVO
+    (no mueve las ruedas, asi que se puede usar con el conejo en el suelo sin riesgo)
+
+Como junta los dos sensores:
+  - La camara (MobileNet-SSD) dice SI hay persona y EN QUE DIRECCION (centro del recuadro -> angulo).
+  - La lidar mide la DISTANCIA en esa direccion: los puntos que caen dentro del ancho del recuadro.
+
+Angulos (los del contrato): 0 = delante, positivo = izquierda (como omega).
+La lidar mide en sentido horario desde su triangulo (0 = delante), asi que angulo = -theta.
+
+Hay que MEDIR y poner abajo:
+  CAM_X_M, CAM_Y_M  donde esta la camara respecto al centro de la lidar (la camara va en un ojo y la
+                    lidar en el centro de la cabeza: hay desplazamiento lateral, se corrige el paralaje)
+  DESFASE_DEG       hacia donde mira la camara respecto al 0 de la lidar
+  FOV_H_DEG         campo de vision horizontal de la camara
+  La vista de la lidar ayuda a calibrar: muestra el objeto mas cercano delante y con que angulo
+  lo ve la camara ("desde la camara"). Centrado en la imagen -> ese angulo es DESFASE_DEG.
+
+Sin lidar conectada funciona igual, solo con la camara (la distancia sale como null).
+Necesita en la misma carpeta: MobileNetSSD_deploy.prototxt y MobileNetSSD_deploy.caffemodel
+"""
+import json
+import math
+import os
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import cv2
+import numpy as np
+
+# ---- Ajustes ------------------------------------------------------------------------------
+PUERTO = 8000
+PUERTO_LIDAR = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB0"
+ANCHO, ALTO = 1280, 720     # modo de la camara (16:9, campo completo)
+ANCHO_WEB = 1280            # ancho de la imagen que se manda al navegador (640 = menos Wi-Fi y CPU)
+FOV_H_DEG = 100.0           # MEDIR: campo de vision horizontal de la camara
+DESFASE_DEG = 0.0           # MEDIR: angulo de la camara respecto al 0 de la lidar (+ = izquierda)
+CAM_X_M = 0.0               # camara por delante del centro de la lidar (m, + = delante). Montada: 0.052
+CAM_Y_M = 0.0               # camara a la izquierda del centro de la lidar (m, + = izquierda). Montada:
+                            #   +0.034 si va en el ojo izquierdo del conejo, -0.034 si va en el derecho
+CONFIANZA_MIN = 0.5         # 0..1: por debajo no cuenta como persona
+PERIODO_DETECCION = 0.3     # segundos entre analisis (~3 por segundo)
+CLASE_PERSONA = 15          # en MobileNet-SSD, la clase 15 es "person"
+FRACCION_CENTRAL = 0.6      # solo el 60 % central del recuadro para medir (evita el fondo)
+DIST_MIN_M, DIST_MAX_M = 0.15, 6.0
+VUELTAS_ARRANQUE = 15       # vueltas que se descartan mientras el motor de la lidar se estabiliza
+ALCANCE_VISTA_M = 4.0       # radio de la vista de la lidar en el navegador
+CALIB_SECTOR_DEG = 60       # la vista muestra el objeto mas cercano dentro de +-60 deg (para calibrar)
+CALIB_DIST_MIN_M = 0.3      # ignora lo que este mas cerca (piezas del propio robot, la mesa)
+TAM_VISTA = 640             # tamano en px de la vista de la lidar
+
+carpeta = os.path.dirname(os.path.abspath(__file__))
+red = cv2.dnn.readNetFromCaffe(os.path.join(carpeta, "MobileNetSSD_deploy.prototxt"),
+                               os.path.join(carpeta, "MobileNetSSD_deploy.caffemodel"))
+
+
+# ---- Lidar ---------------------------------------------------------------------------------
+class Lidar:
+    """Lee la RPLIDAR C1 en segundo plano y guarda la ultima vuelta completa."""
+
+    def __init__(self, puerto):
+        self.puerto = puerto
+        self.ser = None
+        self.candado = threading.Lock()
+        self.vuelta = None      # np.array (N, 2): [angulo_deg (contrato), distancia_m]
+        self.hz = 0.0
+
+    def arrancar(self):
+        try:
+            import serial
+            self.ser = serial.Serial(self.puerto, 460800, timeout=0.1)
+        except Exception as e:
+            print(f"[lidar] no disponible en {self.puerto} ({e}). Sigo solo con la camara.")
+            self.ser = None
+            return
+        threading.Thread(target=self._leer, daemon=True).start()
+
+    def parar(self):
+        if self.ser:
+            try:
+                self.ser.write(b"\xA5\x25")     # STOP: el motor se detiene
+                time.sleep(0.01)
+                self.ser.close()
+            except Exception:
+                pass
+
+    def ultima(self):
+        with self.candado:
+            return self.vuelta, self.hz
+
+    def _cabecera(self):
+        """Busca la respuesta A5 5A del SCAN y comprueba que es la de muestras de 5 bytes."""
+        previo, t0 = None, time.time()
+        while time.time() - t0 < 3:
+            b = self.ser.read(1)
+            if not b:
+                continue
+            if previo == 0xA5 and b[0] == 0x5A:
+                resto = self.ser.read(5)
+                return len(resto) == 5 and (int.from_bytes(resto[:4], "little") & 0x3FFFFFFF) == 5 and resto[4] == 0x81
+            previo = b[0]
+        return False
+
+    def _leer(self):
+        ser = self.ser
+        ser.write(b"\xA5\x25")                 # por si seguia escaneando
+        time.sleep(0.05)
+        ser.reset_input_buffer()
+        ser.write(b"\xA5\x20")                 # SCAN
+        if not self._cabecera():
+            print("[lidar] no responde al SCAN. Revisa el cable y el puerto.")
+            return
+        print(f"[lidar] escaneando en {self.puerto}")
+        buf = bytearray()
+        angs, dists = [], []
+        vueltas = 0
+        t_ultima = None
+        while True:
+            buf += ser.read(ser.in_waiting or 1)
+            i = 0
+            while len(buf) - i >= 5:
+                b0, b1, b2, b3, b4 = buf[i:i + 5]
+                if (b0 & 1) == ((b0 >> 1) & 1) or (b1 & 1) != 1:
+                    i += 1                     # muestra no valida: resincroniza byte a byte
+                    continue
+                i += 5
+                if b0 & 1:                     # bit S: empieza una vuelta nueva
+                    ahora = time.monotonic()
+                    vueltas += 1
+                    if vueltas > VUELTAS_ARRANQUE and angs:
+                        theta = np.array(angs)
+                        a = (-theta + 180.0) % 360.0 - 180.0        # contrato: + = izquierda
+                        with self.candado:
+                            self.vuelta = np.column_stack([a, np.array(dists)])
+                            if t_ultima:
+                                hz = 1.0 / max(1e-3, ahora - t_ultima)
+                                self.hz = hz if self.hz == 0 else 0.8 * self.hz + 0.2 * hz
+                    t_ultima = ahora
+                    angs, dists = [], []
+                calidad = b0 >> 2
+                dist_m = (b3 | (b4 << 8)) / 4000.0
+                if calidad > 0 and dist_m > 0:
+                    angs.append(((b1 >> 1) | (b2 << 7)) / 64.0)
+                    dists.append(dist_m)
+            del buf[:i]
+
+
+lidar = Lidar(PUERTO_LIDAR)
+
+
+# ---- Camara --------------------------------------------------------------------------------
+def abrir_camara():
+    for i in range(10):
+        cam = cv2.VideoCapture(i, cv2.CAP_V4L2)
+        if cam.isOpened() and cam.read()[0]:
+            print(f"Camara encontrada en /dev/video{i}")
+            return cam
+        cam.release()
+    sys.exit("No encuentro la camara. Comprueba el USB con: lsusb")
+
+
+cam = abrir_camara()
+# Modo panoramico nativo (16:9): campo de vision completo. Los modos 4:3 (640x480) recortan el centro.
+cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
+cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
+
+candado = threading.Lock()
+ultima_imagen = None
+ultima_foto = None          # JPG de la camara con los recuadros
+ultima_vista = None         # JPG de la lidar vista desde arriba
+personas = []               # [{"caja", "conf", "angulo", "b1", "b2", "dist", "puntos", "altura"}]
+
+
+def angulo_de_pixel(u, ancho):
+    """Columna de la imagen -> angulo visto DESDE LA CAMARA (grados, + = izquierda, sin desfase).
+    Modelo de camara simple (pinhole)."""
+    fx = (ancho / 2) / math.tan(math.radians(FOV_H_DEG / 2))
+    return -math.degrees(math.atan((u - ancho / 2) / fx))
+
+
+def desde_camara(angulo_lidar, dist):
+    """Punto de la lidar -> angulo con que lo ve la camara (grados, + = izquierda, sin desfase).
+    Tiene en cuenta que la camara no esta en el centro de la lidar (paralaje)."""
+    a = np.radians(angulo_lidar)
+    x = dist * np.cos(a) - CAM_X_M
+    y = dist * np.sin(a) - CAM_Y_M
+    return np.degrees(np.arctan2(y, x)) - DESFASE_DEG
+
+
+def medir(vuelta, b1, b2):
+    """Puntos de la lidar dentro del sector [b1, b2] visto desde la camara.
+    Devuelve (distancia_m, angulo_lidar_deg, puntos): mediana del tercio mas cercano
+    (la persona, no la pared de detras). Distancia y angulo son desde el centro de la lidar."""
+    if vuelta is None:
+        return None, None, 0
+    lo, hi = min(b1, b2), max(b1, b2)
+    a, d = vuelta[:, 0], vuelta[:, 1]
+    beta = desde_camara(a, d)
+    idx = np.where((beta >= lo) & (beta <= hi) & (d >= DIST_MIN_M) & (d <= DIST_MAX_M))[0]
+    if idx.size == 0:
+        return None, None, 0
+    cerca = idx[np.argsort(d[idx])][:max(1, idx.size // 3)]
+    return float(np.median(d[cerca])), float(np.median(a[cerca])), int(idx.size)
+
+
+def capturar():
+    """Lee la camara y prepara el JPG con los recuadros, el angulo y la distancia."""
+    global ultima_imagen, ultima_foto
+    while True:
+        ok, imagen = cam.read()
+        if not ok:
+            time.sleep(0.1)
+            continue
+        with candado:
+            ultima_imagen = imagen
+            vistas = list(personas)
+        f = min(1.0, ANCHO_WEB / imagen.shape[1])
+        dibujo = cv2.resize(imagen, (int(imagen.shape[1] * f), int(imagen.shape[0] * f)))
+        for p in vistas:
+            x1, y1, x2, y2 = (int(v * f) for v in p["caja"])
+            texto = f"persona {p['conf']:.0%}  {p['angulo']:+.0f} deg"
+            texto += f"  {p['dist']:.2f} m" if p["dist"] is not None else "  sin lidar"
+            texto += f"  altura {p['altura']:.2f}"
+            cv2.rectangle(dibujo, (x1, y1), (x2, y2), (0, 220, 0), 2)
+            cv2.putText(dibujo, texto, (x1, max(25, y1 - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 220, 0), 2)
+        ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if ok:
+            with candado:
+                ultima_foto = jpg.tobytes()
+
+
+def detectar():
+    """~3 veces por segundo: busca personas y mide con la lidar en su direccion."""
+    global personas
+    antes = False
+    while True:
+        with candado:
+            imagen = ultima_imagen
+        if imagen is None:
+            time.sleep(0.1)
+            continue
+        alto, ancho = imagen.shape[:2]
+        blob = cv2.dnn.blobFromImage(cv2.resize(imagen, (300, 300)), 0.007843, (300, 300), 127.5)
+        red.setInput(blob)
+        resultado = red.forward()
+        vuelta, _ = lidar.ultima()
+        nuevas = []
+        for i in range(resultado.shape[2]):
+            conf = float(resultado[0, 0, i, 2])
+            if int(resultado[0, 0, i, 1]) != CLASE_PERSONA or conf < CONFIANZA_MIN:
+                continue
+            x1, y1, x2, y2 = (resultado[0, 0, i, 3:7] * [ancho, alto, ancho, alto]).astype(int)
+            x1, y1, x2, y2 = max(0, x1), max(0, y1), min(ancho, x2), min(alto, y2)
+            centro = (x1 + x2) / 2
+            media = (x2 - x1) * FRACCION_CENTRAL / 2
+            b1, b2 = angulo_de_pixel(centro - media, ancho), angulo_de_pixel(centro + media, ancho)
+            dist, ang_lidar, puntos = medir(vuelta, b1, b2)
+            # angulo para el robot (desde el centro de la lidar); sin lidar, aproximado con la camara
+            angulo = ang_lidar if ang_lidar is not None else angulo_de_pixel(centro, ancho) + DESFASE_DEG
+            nuevas.append({"caja": (x1, y1, x2, y2), "conf": conf, "angulo": angulo,
+                           "altura": (y2 - y1) / alto,   # fraccion del alto de la imagen (ALTURA_OBJETIVO)
+                           "b1": b1, "b2": b2, "dist": dist, "puntos": puntos})
+        nuevas.sort(key=lambda p: p["caja"][3] - p["caja"][1], reverse=True)   # la mas grande primero
+        with candado:
+            personas = nuevas
+        if bool(nuevas) != antes:
+            if nuevas:
+                p = nuevas[0]
+                d = f"{p['dist']:.2f} m" if p["dist"] is not None else "sin lidar"
+                print(f"persona: SI  {p['angulo']:+.0f} deg  {d}")
+            else:
+                print("persona: NO")
+            antes = bool(nuevas)
+        time.sleep(PERIODO_DETECCION)
+
+
+def a_pixel(angulo_deg, dist_m):
+    """Vista desde arriba: delante = arriba, izquierda = izquierda."""
+    escala = (TAM_VISTA / 2) / ALCANCE_VISTA_M
+    a = math.radians(angulo_deg)
+    return (int(TAM_VISTA / 2 - dist_m * math.sin(a) * escala),
+            int(TAM_VISTA / 2 - dist_m * math.cos(a) * escala))
+
+
+def a_pixel_xy(x, y):
+    """Vista desde arriba en coordenadas x (delante), y (izquierda) en metros."""
+    escala = (TAM_VISTA / 2) / ALCANCE_VISTA_M
+    return int(TAM_VISTA / 2 - y * escala), int(TAM_VISTA / 2 - x * escala)
+
+
+def rayo_camara(beta_deg):
+    """Extremos de un rayo que sale de la camara con angulo beta (visto desde la camara)."""
+    a = math.radians(beta_deg + DESFASE_DEG)
+    return (a_pixel_xy(CAM_X_M, CAM_Y_M),
+            a_pixel_xy(CAM_X_M + ALCANCE_VISTA_M * math.cos(a), CAM_Y_M + ALCANCE_VISTA_M * math.sin(a)))
+
+
+def dibujar_lidar():
+    """~5 veces por segundo: dibuja la ultima vuelta de la lidar, el campo de la camara y la persona."""
+    global ultima_vista
+    escala = (TAM_VISTA / 2) / ALCANCE_VISTA_M
+    c = TAM_VISTA // 2
+    while True:
+        vuelta, hz = lidar.ultima()
+        with candado:
+            vistas = list(personas)
+        img = np.full((TAM_VISTA, TAM_VISTA, 3), 25, np.uint8)
+        for r in range(1, int(ALCANCE_VISTA_M) + 1):                     # circulos cada metro
+            cv2.circle(img, (c, c), int(r * escala), (60, 60, 60), 1)
+            cv2.putText(img, f"{r} m", (c + 4, c - int(r * escala) + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (90, 90, 90), 1)
+        for lado in (-1, 1):                                              # campo de vision de la camara
+            cv2.line(img, *rayo_camara(lado * FOV_H_DEG / 2), (0, 160, 200), 1)
+        if vuelta is not None:
+            for a, d in vuelta:
+                if d <= ALCANCE_VISTA_M:
+                    cv2.circle(img, a_pixel(a, d), 2, (200, 200, 200), -1)
+        for k, p in enumerate(vistas):                                    # persona: su sector en verde
+            color = (0, 230, 0) if k == 0 else (0, 120, 0)
+            for b in (p["b1"], p["b2"]):
+                cv2.line(img, *rayo_camara(b), color, 1)
+            if p["dist"] is not None:
+                cv2.circle(img, a_pixel(p["angulo"], p["dist"]), 8, color, 2)
+        cerca = None                                                      # para calibrar DESFASE_DEG
+        if vuelta is not None:
+            a, d = vuelta[:, 0], vuelta[:, 1]
+            m = (np.abs(a) <= CALIB_SECTOR_DEG) & (d >= CALIB_DIST_MIN_M) & (d <= ALCANCE_VISTA_M)
+            if m.any():
+                k = int(np.argmin(np.where(m, d, np.inf)))
+                cerca = (float(a[k]), float(d[k]), float(desde_camara(a[k], d[k]) + DESFASE_DEG))
+                cv2.circle(img, a_pixel(cerca[0], cerca[1]), 10, (0, 220, 255), 2)
+        cv2.circle(img, (c, c), 6, (0, 140, 255), -1)                     # el conejo
+        cv2.line(img, (c, c), (c, c - 18), (0, 140, 255), 2)              # hacia delante
+        estado = f"lidar {hz:.1f} Hz" if vuelta is not None else f"lidar: sin datos ({PUERTO_LIDAR})"
+        cv2.putText(img, estado, (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+        if cerca:
+            cv2.putText(img, f"mas cercano delante: lidar {cerca[0]:+.0f} deg  {cerca[1]:.2f} m", (10, 42),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 255), 1)
+            cv2.putText(img, f"desde la camara (sin desfase): {cerca[2]:+.1f} deg", (10, 62),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 255), 1)
+        cv2.circle(img, a_pixel_xy(CAM_X_M, CAM_Y_M), 4, (0, 160, 200), -1)  # la camara
+        ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if ok:
+            with candado:
+                ultima_vista = jpg.tobytes()
+        time.sleep(0.2)
+
+
+def mi_ip():
+    """IP de la Pi en la red, para imprimir la direccion correcta."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "<IP-de-la-Pi>"
+    finally:
+        s.close()
+
+
+PAGINA = (b"<html><body style='margin:0;background:#000;display:flex;align-items:center;"
+          b"justify-content:center;gap:8px;height:100vh'>"
+          b"<img src='/video' style='max-width:66%;max-height:100vh'>"
+          b"<img src='/lidar' style='max-width:33%;max-height:100vh'>"
+          b"</body></html>")
+
+
+class Web(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def mjpeg(self, cual):
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=foto")
+        self.end_headers()
+        try:
+            while True:
+                with candado:
+                    jpg = ultima_foto if cual == "video" else ultima_vista
+                if jpg:
+                    self.wfile.write(b"--foto\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                     + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+                time.sleep(1 / 15 if cual == "video" else 1 / 5)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_GET(self):
+        if self.path == "/":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(PAGINA)
+        elif self.path == "/video":
+            self.mjpeg("video")
+        elif self.path == "/lidar":
+            self.mjpeg("lidar")
+        elif self.path == "/persona":
+            with candado:
+                p = personas[0] if personas else None
+            _, hz = lidar.ultima()
+            datos = {"persona": p is not None,
+                     "confianza": round(p["conf"], 2) if p else 0.0,
+                     "angulo_deg": round(p["angulo"], 1) if p else None,
+                     "distancia_m": round(p["dist"], 2) if p and p["dist"] is not None else None,
+                     "altura": round(p["altura"], 2) if p else None,
+                     "puntos": p["puntos"] if p else 0,
+                     "lidar_hz": round(hz, 1)}
+            cuerpo = json.dumps(datos).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+        else:
+            self.send_error(404)
+
+
+if __name__ == "__main__":
+    lidar.arrancar()
+    threading.Thread(target=capturar, daemon=True).start()
+    threading.Thread(target=detectar, daemon=True).start()
+    threading.Thread(target=dibujar_lidar, daemon=True).start()
+    print(f"Abre en el portatil: http://{mi_ip()}:{PUERTO}   (Ctrl+C para parar)")
+    try:
+        ThreadingHTTPServer(("0.0.0.0", PUERTO), Web).serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        lidar.parar()
+        print("Lidar parada. Adios")

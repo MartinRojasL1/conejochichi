@@ -18,12 +18,16 @@ Equipo: Hernán (mecánica) · Juan Pablo (electrónica) · Miguel (visión/IA) 
 | Archivo | Para qué | Estado |
 | --- | --- | --- |
 | `kaira_server.py` | **Programa principal**: seguir + pastillas + API para la app (puerto 8080) | En pruebas |
+| `motor_radar_cam.py` | Seguir con cámara + lidar: arranca solo girando; con la orden `seguir` se acerca hasta la distancia elegida (puerto 8000) | Giro probado; `seguir` en pruebas |
+| `camara_lidar.py` | Persona (cámara) + distancia (lidar) y calibración; lo usa `motor_radar_cam.py` (puerto 8000) | Funciona |
 | `seguir_persona.py` | Seguir a la persona con cámara + ruedas | Funciona, se está afinando |
 | `motor_test.py` | Test de motores STS3215 y servos (de Juan Pablo) | Funciona |
 | `ver_persona.py` | Detecta personas y lo muestra en el navegador (puerto 8000) | Funciona |
 | `ver_camara.py` | Ver la cámara en el navegador (puerto 8000) | Funciona |
 | `pastilla_hora.py` | Primera versión: suelta la pastilla a una hora (puerto 8080) | Funciona |
 | `prueba_cola.py` | Mueve el servo de la cola (GPIO12) | Funciona |
+
+**Qué hace cada script, cómo usarlo y las convenciones (IDs de las ruedas, ángulos, puertos): [`pi/README.md`](pi/README.md).**
 
 Los archivos del modelo de visión **no están en GitHub** (pesan mucho). En la Pi, dentro de `pi/`:
 

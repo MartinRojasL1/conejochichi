@@ -44,12 +44,14 @@ INVERTIR_GIRO = False          # True si gira hacia el lado contrario
 INVERTIR_AVANCE = False        # True si avanza hacia atrás
 CONFIANZA_MIN = 0.5
 PERIODO = 0.2
-ALTURA_OBJETIVO = 0.6
+ALTURA_OBJETIVO = 0.6           # REAJUSTAR con el campo de vision completo (ver seguir_persona.py)
 VEL_MAX = 2000
 GIRO_MAX = 1000
 ZONA_MUERTA = 0.08
 PERDIDA_S = 1.0
 CLASE_PERSONA = 15
+ANCHO, ALTO = 1280, 720        # modo de la camara (16:9, campo completo; 640x480 recorta el centro)
+ANCHO_APP = 640                # ancho del video que se manda a la app (movil: menos Wi-Fi)
 
 # ---- Cola + dispensador (los mismos valores que en pastilla_hora.py) ------------------
 PIN_COLA = 12
@@ -229,8 +231,10 @@ def abrir_camara():
         cam = cv2.VideoCapture(i, cv2.CAP_V4L2)
         if cam.isOpened() and cam.read()[0]:
             print(f"[camara] encontrada en /dev/video{i}")
-            cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-            cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+            cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
+            cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+            print(f"[camara] {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
             return cam
         cam.release()
     print("[camara] no encontrada: la app vera una imagen gris")
@@ -242,8 +246,8 @@ def capturar(cam):
     global ultima_imagen, ultima_foto
     while True:
         if cam is None:
-            imagen = np.full((480, 640, 3), 80, np.uint8)
-            cv2.putText(imagen, "sin camara", (220, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (200, 200, 200), 2)
+            imagen = np.full((360, 640, 3), 80, np.uint8)
+            cv2.putText(imagen, "sin camara", (220, 190), cv2.FONT_HERSHEY_SIMPLEX, 1, (200, 200, 200), 2)
             time.sleep(0.2)
         else:
             ok, imagen = cam.read()
@@ -253,9 +257,11 @@ def capturar(cam):
         with candado:
             ultima_imagen = imagen
             c, texto = caja, estado["estado"]
-        dibujo = imagen.copy()
+        f = min(1.0, ANCHO_APP / imagen.shape[1])   # la app recibe una version reducida
+        dibujo = cv2.resize(imagen, (int(imagen.shape[1] * f), int(imagen.shape[0] * f)))
         if c:
             x1, y1, x2, y2, conf = c
+            x1, y1, x2, y2 = int(x1 * f), int(y1 * f), int(x2 * f), int(y2 * f)
             cv2.rectangle(dibujo, (x1, y1), (x2, y2), (0, 220, 0), 2)
         cv2.putText(dibujo, texto, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
         ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 75])

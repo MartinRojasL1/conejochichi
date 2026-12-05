@@ -141,7 +141,7 @@ const estilos = StyleSheet.create({
   estadoSub: { fontSize: 14, color: color.suave, marginTop: 2 },
   proximaHora: { fontSize: 36, fontWeight: "700", color: color.acento },
   proximaNombre: { fontSize: 16, color: color.texto, marginTop: 2 },
-  camara: { width: "100%", aspectRatio: 4 / 3, backgroundColor: "#000", borderRadius: radio },
+  camara: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000", borderRadius: radio },
   sinCamara: { alignItems: "center", justifyContent: "center", backgroundColor: "#eee" },
   mensaje: { textAlign: "center", color: color.suave, minHeight: 24, marginTop: 8 },
   ipFila: { flexDirection: "row", alignItems: "center", gap: 10 },

@@ -15,6 +15,7 @@ Cómo decide:
   Nunca va marcha atrás.
 """
 import os
+import socket
 import sys
 import threading
 import time
@@ -28,9 +29,13 @@ WHEEL_LEFT, WHEEL_RIGHT = 2, 1   # en vuestro conejo la izquierda es el ID 2 (pr
 
 # ---- Ajustes (cambiar aquí) ---------------------------------------------------
 PUERTO = 8000
+ANCHO, ALTO = 1280, 720  # modo de la camara (16:9, campo completo)
+ANCHO_WEB = 1280         # ancho de la imagen que se manda al navegador (640 = menos Wi-Fi y CPU)
 CONFIANZA_MIN = 0.5      # 0..1: por debajo no cuenta como persona
 PERIODO = 0.2            # segundos entre decisiones (~5 por segundo)
 ALTURA_OBJETIVO = 0.6    # si la persona ocupa >= 60 % del alto de la imagen, está cerca: parar
+                         # REAJUSTAR: con el campo de vision completo la persona se ve mas pequena.
+                         # Ponte a la distancia a la que debe parar y lee 'altura' en el video.
 VEL_MAX = 2000           # velocidad máxima de avance (unidades del servo, máx. 3000)
 GIRO_MAX = 1000           # velocidad máxima de giro
 ZONA_MUERTA = 0.08       # si la persona está casi centrada (±8 %), no gira
@@ -57,8 +62,11 @@ def abrir_camara():
 
 
 cam = abrir_camara()
-cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+# Modo panoramico nativo (16:9): campo de vision completo. Los modos 4:3 (640x480) recortan el centro.
+cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
+cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
 
 candado = threading.Lock()
 ultima_imagen = None
@@ -90,11 +98,14 @@ def capturar():
         with candado:
             ultima_imagen = imagen
             c, texto = caja, orden
-        dibujo = imagen.copy()
+        f = min(1.0, ANCHO_WEB / imagen.shape[1])   # el navegador recibe una version reducida
+        dibujo = cv2.resize(imagen, (int(imagen.shape[1] * f), int(imagen.shape[0] * f)))
         if c:
             x1, y1, x2, y2, conf = c
+            altura = (y2 - y1) / imagen.shape[0]        # para ajustar ALTURA_OBJETIVO
+            x1, y1, x2, y2 = int(x1 * f), int(y1 * f), int(x2 * f), int(y2 * f)
             cv2.rectangle(dibujo, (x1, y1), (x2, y2), (0, 220, 0), 2)
-            cv2.putText(dibujo, f"persona {conf:.0%}", (x1, max(20, y1 - 8)),
+            cv2.putText(dibujo, f"persona {conf:.0%}  altura {altura:.2f}", (x1, max(20, y1 - 8)),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 220, 0), 2)
         cv2.putText(dibujo, texto, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
         ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -167,6 +178,18 @@ def seguir():
         time.sleep(PERIODO)
 
 
+def mi_ip():
+    """IP de la Pi en la red, para imprimir la direccion correcta."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "<IP-de-la-Pi>"
+    finally:
+        s.close()
+
+
 class Web(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -174,7 +197,8 @@ class Web(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
             html = (b"<html><body style='margin:0;background:#000'>"
-                    b"<img src='/video' style='width:100%'></body></html>")
+                    b"<img src='/video' style='display:block;margin:auto;max-width:100%;max-height:100vh'>"
+                    b"</body></html>")
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -203,7 +227,7 @@ if __name__ == "__main__":
     parar()
     threading.Thread(target=capturar, daemon=True).start()
     threading.Thread(target=seguir, daemon=True).start()
-    print(f"Siguiendo personas. Video: http://<IP-de-la-Pi>:{PUERTO}   (Ctrl+C para parar)")
+    print(f"Siguiendo personas. Video: http://{mi_ip()}:{PUERTO}   (Ctrl+C para parar)")
     try:
         ThreadingHTTPServer(("0.0.0.0", PUERTO), Web).serve_forever()
     except KeyboardInterrupt:
