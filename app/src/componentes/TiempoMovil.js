@@ -12,9 +12,9 @@ export const LIMITES = [
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-// Cuánto tiempo lleva el móvil fuera de su camita (Instagram, TikTok...).
+// Cuánto tiempo llevas en Instagram (lo avisa un Atajo del iPhone a la Pi: POST /instagram).
 // Si pasa del límite, Kaira hace pipí. Un minuto antes avisa con una notificación.
-// `movil` viene de la Pi: { fuera, segundos, limite } (null si la Pi aún no lo manda)
+// `movil` viene de la Pi: { fuera, segundos, limite } (fuera = Instagram abierta; null si la Pi aún no lo manda)
 export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
   const fuera = movil?.fuera;
   const usado = movil?.segundos ?? 0;
@@ -24,21 +24,21 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite }) {
 
   let titulo, texto;
   if (!movil) {
-    titulo = "Kaira aún no vigila el móvil";
-    texto = "Falta esta parte en la Pi (la camita del móvil).";
+    titulo = "Kaira aún no vigila Instagram";
+    texto = "Falta en la Pi y el Atajo del iPhone (ver Notion).";
   } else if (!fuera) {
-    titulo = "El móvil está en su camita";
+    titulo = "Instagram está cerrada";
     texto = "Kaira está tranquila.";
   } else if (fraccion >= 1) {
     titulo = "¡Kaira ha hecho pipí! 💦";
-    texto = "Deja el móvil en su camita para que se calme.";
+    texto = "Cierra Instagram para que se calme.";
   } else {
-    titulo = `${mmss(usado)} con el móvil`;
+    titulo = `${mmss(usado)} en Instagram`;
     texto = fraccion >= 0.75 ? `¡Cuidado! En ${mmss(queda)} Kaira hace pipí` : `Si sigues ${mmss(queda)} más, Kaira hace pipí`;
   }
 
   return (
-    <Tarjeta titulo="TIEMPO CON EL MÓVIL">
+    <Tarjeta titulo="TIEMPO EN INSTAGRAM">
       <Text style={estilos.titulo}>{titulo}</Text>
       <Text style={[estilos.texto, fuera && fraccion >= 0.75 && { color: tono, fontWeight: "600" }]}>{texto}</Text>
 
