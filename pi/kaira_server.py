@@ -37,6 +37,7 @@ API (puerto 8080):
   GET|POST /alerta/ok   confirma la alerta (alerta = false)
   POST /orden       movimiento desde la app, como los comandos de la terminal:
                     {"orden": "seguir"} {"orden": "seguir", "dist": 1.5} {"orden": "observar"} {"orden": "stop"}
+                    {"orden": "lidar"} (solo lidar: lo mas cercano delante; otra vez = buscar de nuevo)
                     {"orden": "dist", "dist": 0.8}   -> responde "seguimiento" + "respuesta" (texto)
 
 Aviso al movil por ntfy (opcional, tambien para las caidas): KAIRA_NTFY=<canal> python3 kaira_server.py
@@ -1280,8 +1281,8 @@ class Api(BaseHTTPRequestHandler):
                 pedido = self.leer_cuerpo()
                 orden = str(pedido.get("orden", "")).strip().lower()
                 orden = SINONIMOS.get(orden, orden)
-                if orden not in ("seguir", "observar", "stop", "dist"):   # ni salir, ni cam, ni alerta
-                    raise ValueError("orden: seguir, observar, stop o dist")
+                if orden not in ("seguir", "observar", "stop", "dist", "lidar"):   # ni salir, ni cam, ni alerta
+                    raise ValueError("orden: seguir, observar, lidar, stop o dist")
                 if orden == "dist" and pedido.get("dist") is None:
                     raise ValueError("falta la distancia (dist) en metros")
                 linea = orden if pedido.get("dist") is None else f"{orden} {float(pedido['dist'])}"

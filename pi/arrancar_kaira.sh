@@ -52,7 +52,7 @@ parar_todo() {
 hardware() {
     echo "== Hardware"
     if ls /dev/video[0-9] >/dev/null 2>&1; then ok "camara: $(ls /dev/video[0-9] | head -1)"
-    else fallo "camara USB: no aparece. Enchufala (o cambia de puerto USB) y vuelve a lanzar esto"; fi
+    else aviso "camara USB: no aparece. Enchufala y vuelve a lanzar esto, o usa el modo lidar (sin camara)"; fi
     if ls /dev/ttyUSB* >/dev/null 2>&1; then ok "lidar: $(ls /dev/ttyUSB* | head -1)"
     else aviso "lidar: no aparece /dev/ttyUSB*. Sin lidar gira hacia la persona pero no se acerca"; fi
     for f in motor_test.py MobileNetSSD_deploy.prototxt MobileNetSSD_deploy.caffemodel; do
@@ -125,7 +125,8 @@ if [ $LISTO = 1 ] && curl -s --max-time 5 http://localhost:8080/estado | grep -q
     IP=$(hostname -I | awk '{print $1}')
     echo "=================================================================="
     echo "  LISTO. En la app: Ajustes -> IP  $IP"
-    echo "  Empieza en STOP. En la app: Watch (mirar) / Follow (seguir) / Stop"
+    echo "  Empieza en STOP. En la app: Watch / Follow / Lidar follow (sin camara) / Stop"
+    ls /dev/video[0-9] >/dev/null 2>&1 || echo "  SIN CAMARA: usa 'Lidar follow' en la app"
     echo "  Log en vivo: tail -f $CARPETA/kaira.log"
     echo "=================================================================="
 else

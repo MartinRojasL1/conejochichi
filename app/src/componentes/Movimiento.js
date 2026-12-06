@@ -12,6 +12,7 @@ const DISTANCIAS = [0.6, 1.0, 1.5, 2.0]; // metros
 const ORDENES = {
   seguir: { texto: "FOLLOWING", fondo: color.ok },
   observar: { texto: "WATCHING", fondo: color.aviso },
+  lidar: { texto: "LIDAR FOLLOW", fondo: color.ok },
   stop: { texto: "STOPPED", fondo: color.apagado },
 };
 
@@ -20,6 +21,8 @@ function describir(s) {
   const m = (s.modo || "").toLowerCase();
   if (m.includes("error")) return "Control error: wheels stopped";
   if (s.orden === "stop") return "Motors off";
+  if (s.orden === "lidar" && (m.includes("sin persona") || m.includes("esperando") || s.distancia_m == null))
+    return "Lidar: stand in front of her and press Lidar follow";
   if (m.includes("sin persona")) return "Nobody in sight: staying put";
   if (m.includes("arrancando") || m.includes("esperando")) return "Starting camera and lidar…";
   if (m.includes("caida")) return "Possible fall: only watching";
@@ -77,7 +80,7 @@ export default function Movimiento({ seguimiento, conectada, onCambio }) {
       <Text style={estilos.titulo}>{describir(s)}</Text>
       <Text style={estilos.texto}>
         {s.distancia_m != null ? `Sees you at ${s.distancia_m.toFixed(2)} m` : "No distance"}
-        {s.orden === "seguir" && s.dist_objetivo_m != null ? ` · stays at ${s.dist_objetivo_m.toFixed(1)} m` : ""}
+        {(s.orden === "seguir" || s.orden === "lidar") && s.dist_objetivo_m != null ? ` · stays at ${s.dist_objetivo_m.toFixed(1)} m` : ""}
         {s.motores === false ? " · no motors (test)" : ""}
       </Text>
 
@@ -99,6 +102,14 @@ export default function Movimiento({ seguimiento, conectada, onCambio }) {
           estilo={{ flex: 1 }}
         />
       </View>
+      <Boton
+        texto={s.orden === "lidar" ? "Lidar follow (find again)" : "Lidar follow (no camera)"}
+        icono="📡"
+        tipo={s.orden === "lidar" ? "principal" : "secundario"}
+        onPress={() => enviar("lidar")}
+        cargando={enviando === "lidar"}
+        estilo={{ marginTop: 10 }}
+      />
       <Boton texto="Stop" icono="✋" tipo="peligro" onPress={() => enviar("stop")} cargando={enviando === "stop"} estilo={{ marginTop: 10 }} />
 
       <Text style={estilos.etiquetaDist}>Distance she keeps</Text>
@@ -121,6 +132,10 @@ export default function Movimiento({ seguimiento, conectada, onCambio }) {
       </View>
       {mensaje ? <Text style={estilos.error}>{mensaje}</Text> : null}
       <Text style={estilos.nota}>Watch: she turns to keep you in view, without coming closer.</Text>
+      <Text style={estilos.nota}>
+        Lidar follow: backup without the camera. She follows the closest thing in front of her (it can't tell
+        people from chairs).
+      </Text>
     </Tarjeta>
   );
 }

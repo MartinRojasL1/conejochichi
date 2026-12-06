@@ -22,15 +22,16 @@ let movimiento = { orden: "stop", dist: 1.0 }; // como kaira_server.py al arranc
 
 function seguimiento() {
   const { orden, dist } = movimiento;
-  const distancia = Math.round((dist + (orden === "seguir" ? 0.05 : 0.6) + Math.sin(Date.now() / 1500) * 0.15) * 100) / 100;
-  const modo = orden === "stop" ? "motores desactivados" : orden === "seguir" ? "centrado, en distancia" : "centrado";
+  const distancia = Math.round((dist + (orden === "seguir" || orden === "lidar" ? 0.05 : 0.6) + Math.sin(Date.now() / 1500) * 0.15) * 100) / 100;
+  const modo =
+    orden === "stop" ? "motores desactivados" : orden === "seguir" || orden === "lidar" ? "centrado, en distancia" : "centrado";
   return { orden, dist_objetivo_m: dist, modo, distancia_m: distancia, motores: true };
 }
 
 export async function leerEstado() {
   await espera(80);
   const ahora = Date.now();
-  let estado = movimiento.orden === "seguir" ? "SIGUIENDO" : "CERCA";
+  let estado = movimiento.orden === "seguir" || movimiento.orden === "lidar" ? "SIGUIENDO" : "CERCA";
   if (estadoTemporal && ahora < estadoTemporal.hasta) estado = estadoTemporal.estado;
   return {
     estado,

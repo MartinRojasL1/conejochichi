@@ -25,7 +25,8 @@ En la app: ⚙️ Settings → la IP que dice → la tarjeta MOVEMENT sale en **
 | La imagen sale en un círculo raro o cortada | Repite con `-Ventana off` (imagen entera) |
 | El centro de la imagen sale blanco | Repite con `-Exposicion 150` (más bajo = más oscuro: 100, 50…) |
 | Ver qué pasa | `...preparar_demo.ps1 -Accion estado` |
-| Parar el conejo | Botón **Stop** en la app, o `...preparar_demo.ps1 -Accion parar` |
+| Parar el conejo | Botón **Stop** en la app, o `...preparar_demo.ps1 -Accion stop` |
+| Cerrar el programa del todo | `...preparar_demo.ps1 -Accion parar` |
 
 ## Durante la demo (en la app)
 1. Empieza en **Stop** (motores sueltos).
@@ -33,3 +34,18 @@ En la app: ⚙️ Settings → la IP que dice → la tarjeta MOVEMENT sale en **
 3. **Follow**: se acerca hasta la distancia elegida (0.6 / 1.0 / 1.5 / 2.0 m).
 4. **Stop** (rojo) en cualquier momento.
 5. **Pills**: "Pill now" suelta una pastilla con la cola.
+
+## Plan B: solo lidar (si la cámara falla o no te sigue)
+Es el modo de Miguel. No hace falta reiniciar nada: es otro botón.
+1. Ponte **delante** del conejo, entre 0,4 y 2 m.
+2. En la app: **📡 Lidar follow**. Sigue lo más cercano que tenga delante.
+3. Si te pierde: vuelve a ponerte delante y pulsa **Lidar follow** otra vez.
+4. Ojo: no distingue personas de sillas; que no haya nada más cerca que tú.
+
+Sin la app (desde el PC, sin contraseña):
+```
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion lidar
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion lidar -Distancia 1.5
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion stop
+```
+Si la cámara no está enchufada, el conejo arranca igual (sin vídeo) y el comando lo avisa: usa este plan B.
