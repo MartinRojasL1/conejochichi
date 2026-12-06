@@ -1,6 +1,9 @@
 CONEJOCHICHI - COMANDOS PARA LA DEMO
 =====================================
-Lo mas facil: doble clic en  demo\MENU_DEMO.bat  y elegir un numero.
+LO MAS FACIL: doble clic en  "INICIAR DEMO Conejochichi"  (escritorio)  o  demo\INICIAR_DEMO.bat
+Hace todo solo (codigo, buscar la Pi, app con su IP, arrancar el conejo) y abre el menu.
+Solo pide la contrasena de la Pi y que escanees el QR con el movil.
+El menu solo (sin preparar nada):  demo\MENU_DEMO.bat
 Si prefieres copiar y pegar: abre PowerShell (o cmd) y pega UNA linea cada vez.
 Si la Pi tiene otra IP, anade al final:  -Ip <IP>     (la IP sale en la Pi con: hostname -I)
 

@@ -1,5 +1,15 @@
 # Demo de Conejochichi — chuleta
 
+## LO ÚNICO QUE HAY QUE HACER
+1. Conejo encendido (batería de motores puesta, cámara y lidar enchufadas) y PC en **la misma Wi‑Fi**.
+2. Doble clic en **INICIAR DEMO Conejochichi** (escritorio) o en `demo\INICIAR_DEMO.bat`.
+   Solo: actualiza el código, **busca la Pi**, abre la app con su IP, arranca el conejo y abre el menú.
+3. Pon la **contraseña de la Pi** cuando la pida.
+4. Escanea el **QR** de la ventana "App Conejochichi" con el móvil. La app ya va a la Pi.
+5. Demo con la app (o con el menú). Si algo falla: menú **7** (lidar) o **M** (versión de Miguel).
+
+---
+
 ## Antes de salir (en el PC)
 - PC, móvil y Pi en **la misma Wi‑Fi**.
 - Expo con la app nueva (deja la terminal abierta):

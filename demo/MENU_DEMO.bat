@@ -3,6 +3,7 @@ rem MENU_DEMO.bat - doble clic y elegir un numero. Usa demo\preparar_demo.ps1 de
 title Conejochichi - demo
 cd /d "%~dp0.."
 set "IP=10.172.209.241"
+if not "%~1"=="" set "IP=%~1"
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File demo\preparar_demo.ps1"
 
 :menu

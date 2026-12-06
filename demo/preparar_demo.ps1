@@ -1,7 +1,7 @@
 # preparar_demo.ps1 — deja el conejo listo para la demo desde el PC (Windows, PowerShell).
 #
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1
-#   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Ip 10.172.209.50
+#   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Ip 10.172.209.50   (si no, la busca sola)
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Ventana off        (camara ya pegada al ojo)
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Exposicion 150     (centro quemado)
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion parar      (cierra kaira_server)
@@ -19,8 +19,10 @@
 # de este repo a la Pi y ahi: para lo que haya, guarda copia, revisa el hardware, arranca
 # kaira_server.py desde ~/miguel y comprueba que la app puede moverlo.
 param(
-    [string]$Ip = "10.172.209.241",
-    [ValidateSet("arrancar", "parar", "estado", "lidar", "seguir", "observar", "stop")][string]$Accion = "arrancar",
+    [string]$Ip = "auto",           # auto: la busca en la red por su MAC (empieza por la IP de siempre)
+    [ValidateSet("arrancar", "parar", "estado", "lidar", "seguir", "observar", "stop", "buscar")][string]$Accion = "arrancar",
+    [string]$IpHabitual = "10.172.209.241",
+    [string]$MacPi = "88-a2-9e-f1-0e-8e",   # la Wi-Fi de la Raspberry del conejo (no cambia)
     [double]$Distancia = 0,
     [switch]$VersionMiguel,
     [string]$CommitMiguel = "dc585ac",
@@ -31,13 +33,56 @@ param(
 
 $repo = Split-Path -Parent $PSScriptRoot
 $pi = Join-Path $repo "pi"
-$destino = "$Usuario@$Ip"
 $opciones = "-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
 
 function Read-Json($respuesta) {
     $texto = if ($respuesta.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($respuesta.Content) } else { $respuesta.Content }
     return $texto | ConvertFrom-Json
 }
+
+function Find-Pi {
+    # 1) la IP de siempre: si responde y no es otro aparato
+    if (Test-Connection $IpHabitual -Count 1 -Quiet) {
+        $linea = arp -a | Select-String ("^\s*" + [regex]::Escape($IpHabitual) + "\s")
+        if (-not $linea -or $linea -match $MacPi) { return $IpHabitual }
+    }
+    # 2) la tabla de red del PC
+    $linea = arp -a | Select-String $MacPi
+    if ($linea) { return ($linea[0].ToString().Trim() -split "\s+")[0] }
+    # 3) barrido: ping a toda la red del PC para que la Pi aparezca en la tabla
+    Write-Host "  Buscando la Pi en la red (hasta 1-2 min)..."
+    foreach ($cfg in Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" }) {
+        foreach ($dir in $cfg.IPv4Address) {
+            $pref = [Math]::Max(19, $dir.PrefixLength)              # como mucho 8190 direcciones
+            $b = ([Net.IPAddress]$dir.IPAddress).GetAddressBytes(); [Array]::Reverse($b)
+            $n = [BitConverter]::ToUInt32($b, 0)
+            $mascara = [uint32]([Math]::Pow(2, 32) - [Math]::Pow(2, 32 - $pref))
+            $red = $n -band $mascara; $total = [uint32][Math]::Pow(2, 32 - $pref)
+            $pings = for ($k = 1; $k -lt $total - 1; $k++) {
+                $x = [BitConverter]::GetBytes([uint32]($red + $k)); [Array]::Reverse($x)
+                (New-Object Net.NetworkInformation.Ping).SendPingAsync(([Net.IPAddress]$x).ToString(), 600)
+            }
+            try { [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$pings) } catch {}
+            $linea = arp -a | Select-String $MacPi
+            if ($linea) { return ($linea[0].ToString().Trim() -split "\s+")[0] }
+        }
+    }
+    return $null
+}
+
+if ($Ip -eq "auto") {
+    $encontrada = Find-Pi
+    if (-not $encontrada) {
+        Write-Host "No encuentro la Pi en esta red." -ForegroundColor Red
+        Write-Host "  - Este PC y la Pi tienen que estar en la misma Wi-Fi (y la Pi encendida, ~1 min tras enchufarla)."
+        Write-Host "  - Si sabes la IP (en la Pi: hostname -I):  ...preparar_demo.ps1 -Ip <IP>"
+        exit 1
+    }
+    $Ip = $encontrada
+    Write-Host "  Pi encontrada en $Ip" -ForegroundColor Green
+}
+if ($Accion -eq "buscar") { Write-Output $Ip; exit 0 }
+$destino = "$Usuario@$Ip"
 
 Write-Host "== Conejochichi -> $destino ($Accion)" -ForegroundColor Cyan
 

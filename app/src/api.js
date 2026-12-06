@@ -5,7 +5,9 @@ import * as sim from "./simulador";
 
 const PUERTO = 8080;
 export const DEMO = "demo";
-let ip = process.env.EXPO_PUBLIC_DEMO === "1" ? DEMO : "10.172.209.241"; // la que sale con `hostname -I` en la Pi
+// La IP de la Pi: la que pasa demo/INICIAR_DEMO.ps1 al arrancar Expo (EXPO_PUBLIC_KAIRA_IP), o la de siempre.
+// Se cambia en Ajustes. (La que sale con `hostname -I` en la Pi.)
+let ip = process.env.EXPO_PUBLIC_DEMO === "1" ? DEMO : process.env.EXPO_PUBLIC_KAIRA_IP || "10.172.209.241";
 
 export const getIp = () => ip;
 export const setIp = (nueva) => {
