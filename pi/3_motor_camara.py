@@ -43,6 +43,9 @@ Como decide (angulos del contrato: 0 = delante, + = izquierda):
         Cuanto mas torcida esta la persona, mas lento (nada a mas de ANGULO_AVANCE_DEG: primero gira).
         Sin distancia de la lidar no avanza. Si la lidar ve algo en el pasillo de delante (FRENO_M), no avanza.
   Sigue a la persona mas parecida (angulo y distancia) a la de la deteccion anterior.
+  Si la camara la pierde (de cerca solo ve piernas), sigue guiandose por la lidar: camara_lidar.py la
+  busca cerca de su ultima posicion durante MANTENER_S segundos (USAR_SEGUIMIENTO_LIDAR). La camara
+  (tercer motor) se queda quieta mientras tanto.
   Sin persona (o sin detecciones) durante PERDIDA_S -> para; cuando reaparece alguien, sigue con el.
 
 Las calibraciones de la camara (F_REL, CX_REL, DESFASE_DEG, CAM_X_M, CAM_Y_M) se cambian en camara_lidar.py.
@@ -85,6 +88,8 @@ SUAVIZADO = 0.5            # peso de la medida nueva: 1 = sin suavizar; menos = 
 PERDIDA_S = 1.0            # sin persona (o sin detecciones) durante este tiempo -> parar
 USAR_ANGULO_LIDAR = False  # False: angulo del centro del recuadro (camara). True: angulo de la lidar
                            # (solo con camara_lidar.py ya calibrado; al andar, las piernas lo hacen saltar)
+USAR_SEGUIMIENTO_LIDAR = True   # si la camara la pierde, sigue con la posicion de la lidar (False = como antes)
+SALTO_MAX_DEG = 25.0       # solo acepta la de la lidar si esta a menos de 25 deg de la que seguia
 PERIODO_DETECCION = 0.1    # s entre detecciones (camara_lidar usa 0.3; mas rapido = control mas fino)
 ANCHO_WEB = 640            # imagen al navegador mas pequena: deja CPU para la deteccion
 # Camara (tercer motor: STS3215 en modo posicion que inclina la camara arriba/abajo)
@@ -407,13 +412,25 @@ def controlar(ruedas, camara):
                     hz = f if hz == 0 else 0.8 * hz + 0.2 * f
                 t_lista = ahora
 
-            if nueva and lista and imagen is not None:
+            obj = None                                   # la camara no la ve: posicion de la lidar
+            if nueva and not lista and USAR_SEGUIMIENTO_LIDAR and error is not None:
+                with cl.candado:
+                    obj = cl.objetivo
+                if (obj is None or obj["fuente"] != "lidar" or obj["dist"] is None
+                        or abs(obj["angulo"] - error) > SALTO_MAX_DEG):
+                    obj = None
+
+            if nueva and (lista or obj) and imagen is not None:
                 ancho = imagen.shape[1]
-                p = elegir(lista, ancho, error, dist)
-                a = angulo(p, ancho)
+                if lista:
+                    p = elegir(lista, ancho, error, dist)
+                    a, d_nueva = angulo(p, ancho), p["dist"]
+                else:
+                    p = None
+                    a, d_nueva = obj["angulo"], obj["dist"]
                 error = a if error is None else SUAVIZADO * a + (1 - SUAVIZADO) * error
-                if p["dist"] is not None:
-                    dist = p["dist"] if dist is None else SUAVIZADO * p["dist"] + (1 - SUAVIZADO) * dist
+                if d_nueva is not None:
+                    dist = d_nueva if dist is None else SUAVIZADO * d_nueva + (1 - SUAVIZADO) * dist
                     t_dist = ahora
                 elif ahora - t_dist > 0.5:
                     dist = None                          # la lidar lleva un rato sin medirla
@@ -441,13 +458,19 @@ def controlar(ruedas, camara):
                 else:
                     avanzando = False
                 situacion = texto_giro + (", " + texto_avance if texto_avance else "")
+                if p is None:
+                    situacion = "solo lidar: " + situacion
 
                 # Camara: una correccion por deteccion (la imagen ya incluye el movimiento anterior).
                 # Sin suavizar: TILT_GANANCIA < 1 ya hace que corrija poco a poco.
-                x1, y1, x2, y2 = p["caja"]
-                error_v = angulo_vertical(y1 + TILT_OBJETIVO_Y * (y2 - y1), ancho, imagen.shape[0])
-                if cam_fija is None and orden != "parar" and abs(error_v) > TILT_ZONA_MUERTA_DEG:
-                    camara.mover(camara.angulo + TILT_GANANCIA * error_v)
+                # Solo con recuadro: si la sigue la lidar, la camara se queda donde esta.
+                if p is not None:
+                    x1, y1, x2, y2 = p["caja"]
+                    error_v = angulo_vertical(y1 + TILT_OBJETIVO_Y * (y2 - y1), ancho, imagen.shape[0])
+                    if cam_fija is None and orden != "parar" and abs(error_v) > TILT_ZONA_MUERTA_DEG:
+                        camara.mover(camara.angulo + TILT_GANANCIA * error_v)
+                else:
+                    error_v = None
             elif ahora - ultima_vista > PERDIDA_S:
                 error = dist = error_v = None
                 centrado = avanzando = False
