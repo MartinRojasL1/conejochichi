@@ -1,0 +1,35 @@
+# Demo de Conejochichi — chuleta
+
+## Antes de salir (en el PC)
+- PC, móvil y Pi en **la misma Wi‑Fi**.
+- Expo con la app nueva (deja la terminal abierta):
+  ```
+  cd C:\Users\j.velasquez.fixed-te\Downloads\conejochichi-push\app
+  npx expo start -c
+  ```
+  Escanea el QR con el móvil. Si no conecta: `npx expo start -c --tunnel`.
+
+## Al tener el conejo (1 comando)
+Pi encendida y con la batería de los motores puesta; cámara y lidar enchufadas. En PowerShell:
+```
+cd C:\Users\j.velasquez.fixed-te\Downloads\conejochichi-push
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1
+```
+Pide la contraseña de la Pi una vez. Tiene que acabar en **LISTO** y **[OK] La Pi responde**.
+En la app: ⚙️ Settings → la IP que dice → la tarjeta MOVEMENT sale en **STOPPED**.
+
+| Si pasa esto | Haz esto |
+|---|---|
+| `No llego a la Pi` | En la Pi `hostname -I` y repite con `-Ip <IP>` |
+| `[FALLO] camara USB` | Enchufa la cámara (u otro USB) y repite el comando |
+| La imagen sale en un círculo raro o cortada | Repite con `-Ventana off` (imagen entera) |
+| El centro de la imagen sale blanco | Repite con `-Exposicion 150` (más bajo = más oscuro: 100, 50…) |
+| Ver qué pasa | `...preparar_demo.ps1 -Accion estado` |
+| Parar el conejo | Botón **Stop** en la app, o `...preparar_demo.ps1 -Accion parar` |
+
+## Durante la demo (en la app)
+1. Empieza en **Stop** (motores sueltos).
+2. **Watch**: gira y mueve la cabeza para mirarte, sin acercarse.
+3. **Follow**: se acerca hasta la distancia elegida (0.6 / 1.0 / 1.5 / 2.0 m).
+4. **Stop** (rojo) en cualquier momento.
+5. **Pills**: "Pill now" suelta una pastilla con la cola.

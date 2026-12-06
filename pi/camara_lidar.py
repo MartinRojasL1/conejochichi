@@ -71,6 +71,14 @@ VENTANA_MARGEN = 0.80       # usa el 80 % del radio: el borde del agujero sale b
 MEJORAR_IMAGEN = True       # dentro de la ventana: balance de blancos (quita el rojo) + contraste local
 EXPOSICION = None           # None = automatica. Si el centro sale quemado (blanco): un numero, p. ej. 150
                             #   (rango segun la camara: v4l2-ctl -d /dev/video0 --list-ctrls)
+# Para cambiarlo sin tocar el codigo (lo usa pi/arrancar_kaira.sh): KAIRA_VENTANA=off|auto,
+# KAIRA_EXPOSICION=<numero>|auto
+if os.environ.get("KAIRA_VENTANA", "").lower() in ("off", "no", "none", "0"):
+    VENTANA = None
+elif os.environ.get("KAIRA_VENTANA", "").lower() == "auto":
+    VENTANA = "auto"
+if os.environ.get("KAIRA_EXPOSICION", "").lower() not in ("", "auto"):
+    EXPOSICION = float(os.environ["KAIRA_EXPOSICION"])
 CONFIANZA_MIN = 0.5         # 0..1: por debajo no cuenta como persona
 PERIODO_DETECCION = 0.3     # segundos entre analisis (~3 por segundo)
 CLASE_PERSONA = 15          # en MobileNet-SSD, la clase 15 es "person"
