@@ -1,0 +1,66 @@
+CONEJOCHICHI - COMANDOS PARA LA DEMO
+=====================================
+Lo mas facil: doble clic en  demo\MENU_DEMO.bat  y elegir un numero.
+Si prefieres copiar y pegar: abre PowerShell (o cmd) y pega UNA linea cada vez.
+Si la Pi tiene otra IP, anade al final:  -Ip <IP>     (la IP sale en la Pi con: hostname -I)
+
+
+1) ENTRAR EN LA CARPETA (siempre primero)
+-----------------------------------------
+cd C:\Users\j.velasquez.fixed-te\Downloads\conejochichi-push
+
+
+2) LA APP EN EL MOVIL (dejar esta ventana abierta)
+--------------------------------------------------
+cd C:\Users\j.velasquez.fixed-te\Downloads\conejochichi-push\app
+npx expo start -c
+
+Si el movil no conecta:
+npx expo start -c --tunnel
+
+
+3) ARRANCAR EL CONEJO (pide la contrasena de la Pi una vez)
+-----------------------------------------------------------
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1
+
+Tiene que terminar en LISTO y [OK] La Pi responde.
+En la app: Settings -> poner la IP que dice.
+
+Si la imagen sale rara (circulo mal cortado):
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Ventana off
+
+Si el centro de la imagen sale blanco (mas bajo = mas oscuro: 150, 100, 50):
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Exposicion 150
+
+
+4) MOVERLO SIN LA APP (sin contrasena, el conejo ya arrancado)
+--------------------------------------------------------------
+Stop (motores sueltos):
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion stop
+
+Watch (gira y mira, no avanza):
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion observar
+
+Follow (camara + lidar), quedandose a 1 m:
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion seguir -Distancia 1.0
+
+
+5) PLAN B: SOLO LIDAR (si la camara falla)
+------------------------------------------
+Ponte delante del conejo (0,4 a 2 m), que no haya nada mas cerca, y:
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion lidar -Distancia 1.0
+
+Si te pierde: ponte delante y repite la misma linea.
+En la app es el boton:  Lidar follow
+
+
+6) VER QUE PASA / CERRAR (piden la contrasena)
+----------------------------------------------
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion estado
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion parar
+
+
+ORDEN DE LA DEMO EN LA APP
+--------------------------
+Stop -> Watch -> Follow -> Stop -> Pills ("Pill now")
+Plan B: Lidar follow
