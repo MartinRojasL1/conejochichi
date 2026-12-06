@@ -5,6 +5,7 @@ import Boton from "../componentes/Boton";
 import Camara from "../componentes/Camara";
 import Conejo from "../componentes/Conejo";
 import { IconoAjustes } from "../componentes/Iconos";
+import Movimiento from "../componentes/Movimiento";
 import Tarjeta from "../componentes/Tarjeta";
 import { color, sombra } from "../tema";
 
@@ -89,6 +90,8 @@ export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
         />
       </View>
       <Text style={estilos.mensaje}>{mensaje}</Text>
+
+      <Movimiento seguimiento={conectada ? estado.seguimiento ?? null : null} conectada={conectada} onCambio={onAccion} />
 
       {conectada && estado.proxima ? (
         <Tarjeta titulo="NEXT PILL">

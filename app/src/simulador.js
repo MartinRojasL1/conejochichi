@@ -18,18 +18,39 @@ function proxima() {
   return t ? { nombre: t.nombre, dosis: t.dosis, hora: t.hora } : null;
 }
 
+let movimiento = { orden: "stop", dist: 1.0 }; // como kaira_server.py al arrancar
+
+function seguimiento() {
+  const { orden, dist } = movimiento;
+  const distancia = Math.round((dist + (orden === "seguir" ? 0.05 : 0.6) + Math.sin(Date.now() / 1500) * 0.15) * 100) / 100;
+  const modo = orden === "stop" ? "motores desactivados" : orden === "seguir" ? "centrado, en distancia" : "centrado";
+  return { orden, dist_objetivo_m: dist, modo, distancia_m: distancia, motores: true };
+}
+
 export async function leerEstado() {
   await espera(80);
   const ahora = Date.now();
-  let estado = "CERCA";
+  let estado = movimiento.orden === "seguir" ? "SIGUIENDO" : "CERCA";
   if (estadoTemporal && ahora < estadoTemporal.hasta) estado = estadoTemporal.estado;
   return {
     estado,
     persona: true,
     hora: hhmm(new Date()),
     proxima: proxima(),
+    seguimiento: seguimiento(),
     demo: true,
   };
+}
+
+// Como POST /orden de kaira_server.py
+export async function ordenMovimiento(orden, dist) {
+  await espera(120);
+  if (dist != null) {
+    if (dist < 0.4 || dist > 4) throw new Error("Distance must be between 0.4 and 4.0 m");
+    movimiento.dist = dist;
+  }
+  if (orden !== "dist") movimiento.orden = orden;
+  return { seguimiento: seguimiento(), respuesta: orden };
 }
 
 export async function leerTomas() {

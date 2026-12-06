@@ -8,6 +8,7 @@ export default function Boton({ texto, onPress, tipo = "principal", cargando = f
     principal: { fondo: color.acento, texto: "#fff", borde: color.acento },
     suave: { fondo: color.acentoSuave, texto: color.acento, borde: color.acentoSuave },
     secundario: { fondo: color.tarjeta, texto: color.texto, borde: color.borde },
+    peligro: { fondo: color.peligro, texto: "#fff", borde: color.peligro }, // rojo: parar
   }[tipo];
 
   return (

@@ -43,5 +43,11 @@ export const leerEstado = () => (esDemo() ? sim.leerEstado() : pedir("/estado"))
 export const leerTomas = () => (esDemo() ? sim.leerTomas() : pedir("/tomas"));
 export const guardarTomas = (tomas) => (esDemo() ? sim.guardarTomas(tomas) : post("/tomas", tomas));
 export const leerHistorial = () => (esDemo() ? sim.leerHistorial() : pedir("/historial"));
+// Movimiento (kaira_server.py): orden "seguir" | "observar" | "stop" | "dist" · dist en metros (0.4–4)
+// Lo que está haciendo viene en /estado → seguimiento: { orden, dist_objetivo_m, modo, distancia_m, motores }
+export const ordenMovimiento = (orden, dist) =>
+  esDemo()
+    ? sim.ordenMovimiento(orden, dist)
+    : pedir("/orden", { method: "POST", body: JSON.stringify(dist == null ? { orden } : { orden, dist }) });
 export const darPastilla = (id) => (esDemo() ? sim.darPastilla(id) : post("/pastilla", id ? { id } : {}));
 export const bailar = () => (esDemo() ? sim.bailar() : post("/bailar"));

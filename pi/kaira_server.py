@@ -35,6 +35,9 @@ API (puerto 8080):
                     alerta = true desde que salta hasta que se confirma; id sube con cada alerta nueva.
                     La app pregunta cada 1-2 s (o mira "caida" en /estado): alerta y id nuevo -> notificar
   GET|POST /alerta/ok   confirma la alerta (alerta = false)
+  POST /orden       movimiento desde la app, como los comandos de la terminal:
+                    {"orden": "seguir"} {"orden": "seguir", "dist": 1.5} {"orden": "observar"} {"orden": "stop"}
+                    {"orden": "dist", "dist": 0.8}   -> responde "seguimiento" + "respuesta" (texto)
 
 Aviso al movil por ntfy (opcional, tambien para las caidas): KAIRA_NTFY=<canal> python3 kaira_server.py
 POST con el JSON de /alerta al saltar una caida (opcional):  ALERTA_URL=http://... python3 kaira_server.py
@@ -1205,6 +1208,9 @@ class Api(BaseHTTPRequestHandler):
             with candado:
                 datos = dict(estado)
                 datos["seguimiento"] = dict(seguimiento)
+            with candado_ordenes:
+                datos["seguimiento"]["orden"] = ordenes["modo"]
+                datos["seguimiento"]["dist_objetivo_m"] = ordenes["dist"]
             datos["hora"] = datetime.now().strftime("%H:%M")
             datos["proxima"] = proxima_toma()
             segundos, limite, forzado = estado_movil()
@@ -1269,6 +1275,24 @@ class Api(BaseHTTPRequestHandler):
                 self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))   # el cuerpo da igual
                 print("[alerta] confirmada desde la app")
                 self.responder(200, caidas.confirmar())
+            elif ruta == "/orden":
+                pedido = self.leer_cuerpo()
+                orden = str(pedido.get("orden", "")).strip().lower()
+                orden = SINONIMOS.get(orden, orden)
+                if orden not in ("seguir", "observar", "stop", "dist"):   # ni salir, ni cam, ni alerta
+                    raise ValueError("orden: seguir, observar, stop o dist")
+                if orden == "dist" and pedido.get("dist") is None:
+                    raise ValueError("falta la distancia (dist) en metros")
+                linea = orden if pedido.get("dist") is None else f"{orden} {float(pedido['dist'])}"
+                respuesta = ejecutar(linea)
+                print(f"[app] {linea} -> {respuesta}")
+                if respuesta.startswith(("No entiendo", "La distancia")):
+                    raise ValueError(respuesta)
+                with candado:
+                    seg = dict(seguimiento)
+                with candado_ordenes:
+                    seg["orden"], seg["dist_objetivo_m"] = ordenes["modo"], ordenes["dist"]
+                self.responder(200, {"seguimiento": seg, "respuesta": respuesta})
             elif ruta == "/instagram":
                 abierta = bool(self.leer_cuerpo().get("abierta"))
                 with candado:
