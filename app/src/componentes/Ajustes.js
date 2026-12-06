@@ -17,7 +17,7 @@ export default function Ajustes({ visible, ip, conectada, onConectar, onCerrar }
       <KeyboardAvoidingView style={estilos.pantalla} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Text style={estilos.titulo}>Settings</Text>
 
-        <Text style={estilos.etiqueta}>Kaira's address (IP)</Text>
+        <Text style={estilos.etiqueta}>Conejochichi's address (IP)</Text>
         <TextInput
           style={estilos.campo}
           value={ipEscrita}
@@ -32,7 +32,7 @@ export default function Ajustes({ visible, ip, conectada, onConectar, onCerrar }
         <View style={[estilos.estado, { backgroundColor: api.esDemo() ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
           <View style={[estilos.punto, { backgroundColor: api.esDemo() ? color.aviso : conectada ? color.ok : color.acento }]} />
           <Text style={estilos.estadoTexto}>
-            {api.esDemo() ? "Demo mode: simulated Kaira" : conectada ? "Connected to Kaira" : "Not connected to Kaira"}
+            {api.esDemo() ? "Demo mode: simulated Conejochichi" : conectada ? "Connected to Conejochichi" : "Not connected to Conejochichi"}
           </Text>
         </View>
 

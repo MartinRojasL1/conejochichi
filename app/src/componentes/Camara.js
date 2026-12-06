@@ -53,8 +53,8 @@ export default function Camara({ ip, conectada }) {
             {demo
               ? "Demo mode: the camera only works with the Pi."
               : conectada
-                ? "Kaira is on, but her camera isn't sending a picture."
-                : "When Kaira connects, you'll see what she sees here."}
+                ? "Conejochichi is on, but her camera isn't sending a picture."
+                : "When Conejochichi connects, you'll see what she sees here."}
           </Text>
         </View>
       )}

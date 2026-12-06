@@ -17,7 +17,7 @@ const ESTADOS = {
   PASTILLA: { cara: "guino", deco: "💊", texto: "Giving you your pill" },
   BAILANDO: { cara: "feliz", deco: "♪ ♫", texto: "Dancing!", botar: true },
 };
-const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira isn't answering" };
+const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Conejochichi isn't answering" };
 
 export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
   const [mensaje, setMensaje] = useState("");
@@ -44,7 +44,9 @@ export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
   return (
     <ScrollView contentContainerStyle={estilos.contenido}>
       <View style={estilos.cabecera}>
-        <Text style={estilos.titulo}>Kaira</Text>
+        <Text style={estilos.titulo} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          Conejochichi
+        </Text>
         <View style={estilos.cabeceraDerecha}>
           <View style={[estilos.chipEstado, { backgroundColor: demo ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
             <View style={[estilos.punto, { backgroundColor: demo ? color.aviso : conectada ? color.ok : color.acento }]} />
@@ -67,7 +69,7 @@ export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
         </Text>
         {!conectada ? (
           <Text style={estilos.enlace} onPress={onAbrirAjustes}>
-            Change Kaira's address
+            Change Conejochichi's address
           </Text>
         ) : null}
       </Tarjeta>
@@ -84,7 +86,7 @@ export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
           texto="Dance!"
           icono="💃"
           tipo="suave"
-          onPress={() => enviar("bailar", api.bailar, "Kaira is dancing!")}
+          onPress={() => enviar("bailar", api.bailar, "Conejochichi is dancing!")}
           cargando={enviando === "bailar"}
           estilo={{ flex: 1 }}
         />
@@ -114,7 +116,7 @@ export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
 const estilos = StyleSheet.create({
   contenido: { padding: 20, paddingBottom: 40 },
   cabecera: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
-  titulo: { fontSize: 34, fontWeight: "800", color: color.texto },
+  titulo: { fontSize: 34, fontWeight: "800", color: color.texto, flexShrink: 1, marginRight: 8 },
   cabeceraDerecha: { flexDirection: "row", alignItems: "center", gap: 8 },
   chipEstado: { flexDirection: "row", alignItems: "center", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
   punto: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },

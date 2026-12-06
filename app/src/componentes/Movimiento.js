@@ -64,9 +64,9 @@ export default function Movimiento({ seguimiento, conectada, onCambio }) {
   if (!s) {
     return (
       <Tarjeta titulo="MOVEMENT" derecha={etiqueta}>
-        <Text style={estilos.titulo}>{conectada ? "This Pi version can't move yet" : "Kaira isn't connected"}</Text>
+        <Text style={estilos.titulo}>{conectada ? "This Pi version can't move yet" : "Conejochichi isn't connected"}</Text>
         <Text style={estilos.texto}>
-          {conectada ? "Update kaira_server.py on the Pi." : "When Kaira connects you can make her follow you from here."}
+          {conectada ? "Update kaira_server.py on the Pi." : "When Conejochichi connects you can make her follow you from here."}
         </Text>
       </Tarjeta>
     );

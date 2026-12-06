@@ -42,12 +42,12 @@ export async function programarTomas(tomas) {
     const que = `${toma.nombre}${toma.dosis ? " · " + toma.dosis : ""}`;
     await Notifications.scheduleNotificationAsync({
       identifier: `toma-${toma.id}-antes`,
-      content: { title: "⏰ Pill time in 1 minute", body: `${que}. Kaira is getting it ready.`, sound: true },
+      content: { title: "⏰ Pill time in 1 minute", body: `${que}. Conejochichi is getting it ready.`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, ...unMinutoAntes(toma.hora) },
     });
     await Notifications.scheduleNotificationAsync({
       identifier: `toma-${toma.id}`,
-      content: { title: "💊 Time for your pill", body: `${que}. Kaira is giving it to you.`, sound: true },
+      content: { title: "💊 Time for your pill", body: `${que}. Conejochichi is giving it to you.`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
     });
   }

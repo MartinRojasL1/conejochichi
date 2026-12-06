@@ -24,12 +24,12 @@ async function pedir(ruta, opciones = {}) {
       headers: { "Content-Type": "application/json" },
       signal: control.signal,
     });
-    if (respuesta.status === 404) throw new Error("Kaira can't do this yet (missing on the Pi)");
+    if (respuesta.status === 404) throw new Error("Conejochichi can't do this yet (missing on the Pi)");
     const datos = await respuesta.json();
     if (!respuesta.ok) throw new Error(datos.error || `Error ${respuesta.status}`);
     return datos;
   } catch (error) {
-    if (error.name === "AbortError") throw new Error("Kaira isn't answering");
+    if (error.name === "AbortError") throw new Error("Conejochichi isn't answering");
     throw error;
   } finally {
     clearTimeout(temporizador);

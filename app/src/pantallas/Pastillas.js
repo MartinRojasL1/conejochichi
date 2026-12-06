@@ -73,7 +73,7 @@ export default function Pastillas({ ip }) {
       refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargar} />}
     >
       <Text style={estilos.titulo}>Pills</Text>
-      <Text style={estilos.subtitulo}>🔔 Kaira reminds you 1 minute before each dose.</Text>
+      <Text style={estilos.subtitulo}>🔔 Conejochichi reminds you 1 minute before each dose.</Text>
       {error ? <Text style={estilos.error}>{error}</Text> : null}
 
       <Tarjeta titulo="DAILY DOSES">

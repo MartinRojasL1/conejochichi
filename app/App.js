@@ -10,7 +10,7 @@ import Pastillas from "./src/pantallas/Pastillas";
 import { color } from "./src/tema";
 
 const PESTANAS = [
-  { id: "inicio", Icono: IconoConejo, texto: "Kaira" },
+  { id: "inicio", Icono: IconoConejo, texto: "Conejochichi" },
   { id: "pastillas", Icono: IconoPastilla, texto: "Pills" },
 ];
 
