@@ -54,6 +54,15 @@ Si te pierde: ponte delante y repite la misma linea.
 En la app es el boton:  Lidar follow
 
 
+5b) PLAN C: LA VERSION DE MIGUEL TAL CUAL (si lo nuevo falla)
+-------------------------------------------------------------
+powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -VersionMiguel
+
+Pide la contrasena dos veces y abre la terminal del conejo. Escribe ahi y Enter:
+observar | seguir | seguir 1.5 | lidar | lidar 1.5 | stop
+NO cierres esa ventana durante la demo. Para volver a lo nuevo: el paso 3.
+
+
 6) VER QUE PASA / CERRAR (piden la contrasena)
 ----------------------------------------------
 powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion estado
@@ -64,3 +73,4 @@ ORDEN DE LA DEMO EN LA APP
 --------------------------
 Stop -> Watch -> Follow -> Stop -> Pills ("Pill now")
 Plan B: Lidar follow
+Plan C: version de Miguel (menu M)

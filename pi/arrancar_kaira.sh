@@ -5,6 +5,7 @@
 #                                     ~/demo_nuevo), revisa el hardware y arranca kaira_server.py
 #   bash arrancar_kaira.sh parar      para kaira_server.py (y los otros scripts de prueba)
 #   bash arrancar_kaira.sh estado     que corre, que hardware ve y las ultimas lineas del log
+#   bash arrancar_kaira.sh instalar   como arrancar, pero sin arrancar (para lanzarlo a mano en primer plano)
 #
 # Opciones (variables de entorno):
 #   KAIRA_VENTANA=auto|off      recortar a la ventana del ojo (auto) o imagen entera (off)
@@ -71,8 +72,8 @@ estado() {
 case "$ACCION" in
     parar)  parar_todo; exit 0 ;;
     estado) estado; exit 0 ;;
-    arrancar) ;;
-    *) echo "Uso: bash arrancar_kaira.sh [arrancar|parar|estado]"; exit 1 ;;
+    arrancar|instalar) ;;
+    *) echo "Uso: bash arrancar_kaira.sh [arrancar|parar|estado|instalar]"; exit 1 ;;
 esac
 
 echo "=================== Conejochichi: preparando la demo ==================="
@@ -102,6 +103,11 @@ echo "== Comprobando el codigo"
 cd "$CARPETA" || exit 1
 if python3 -m py_compile kaira_server.py camara_lidar.py; then ok "compila"
 else fallo "kaira_server.py o camara_lidar.py tienen un error: no arranco"; exit 1; fi
+
+if [ "$ACCION" = instalar ]; then
+    ok "instalado en $CARPETA (sin arrancar)"
+    exit 0
+fi
 
 echo "== Arrancando kaira_server.py (empieza en STOP: motores desactivados)"
 VENTANA="${KAIRA_VENTANA:-auto}"; EXPO="${KAIRA_EXPOSICION:-auto}"

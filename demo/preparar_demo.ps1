@@ -7,6 +7,9 @@
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion parar      (cierra kaira_server)
 #   powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion estado
 #
+# PLAN C: la version de Miguel tal cual (commit dc585ac, sin los cambios de la app ni el recorte del ojo):
+#   ... -VersionMiguel     (los botones de movimiento de la app no van: seguir/lidar/stop en la terminal de la Pi)
+#
 # Cambiar de modo sin la app (sin contrasena, el conejo ya tiene que estar arrancado):
 #   ... -Accion lidar      RESPALDO: sigue solo con la lidar lo mas cercano delante (sin camara)
 #   ... -Accion seguir     sigue con camara + lidar          ... -Accion observar   solo gira y mira
@@ -19,6 +22,8 @@ param(
     [string]$Ip = "10.172.209.241",
     [ValidateSet("arrancar", "parar", "estado", "lidar", "seguir", "observar", "stop")][string]$Accion = "arrancar",
     [double]$Distancia = 0,
+    [switch]$VersionMiguel,
+    [string]$CommitMiguel = "dc585ac",
     [ValidateSet("auto", "off")][string]$Ventana = "auto",
     [string]$Exposicion = "auto",
     [string]$Usuario = "antares"
@@ -62,15 +67,42 @@ if ($Accion -ne "arrancar") {
     exit $LASTEXITCODE
 }
 
+if ($VersionMiguel) {
+    # kaira_server.py y camara_lidar.py tal como los dejo Miguel; arrancar_kaira.sh el de ahora (solo arranca)
+    $tmp = Join-Path $env:TEMP "conejochichi_miguel"
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory $tmp | Out-Null
+    foreach ($f in "kaira_server.py", "camara_lidar.py") {
+        cmd /c "git -C `"$repo`" show ${CommitMiguel}:pi/$f > `"$tmp\$f`""
+        if ($LASTEXITCODE -ne 0) { Write-Host "No encuentro $f en el commit $CommitMiguel (git)" -ForegroundColor Red; exit 1 }
+    }
+    Copy-Item (Join-Path $pi "arrancar_kaira.sh") $tmp
+    $pi = $tmp
+    Write-Host "  PLAN C: version de Miguel ($CommitMiguel)" -ForegroundColor Yellow
+}
+
 foreach ($f in "kaira_server.py", "camara_lidar.py", "arrancar_kaira.sh") {
     if (-not (Test-Path (Join-Path $pi $f))) { Write-Host "Falta $pi\$f" -ForegroundColor Red; exit 1 }
 }
 
+$modo = if ($VersionMiguel) { "instalar" } else { "arrancar" }
+
 # tar -> ssh dentro de cmd (PowerShell 5.1 estropea los datos binarios en las tuberias)
 $remoto = "rm -rf ~/demo_nuevo && mkdir -p ~/demo_nuevo && tar -xf - -C ~/demo_nuevo 2>/dev/null; " +
-          "tr -d '\r' < ~/demo_nuevo/arrancar_kaira.sh | KAIRA_VENTANA=$Ventana KAIRA_EXPOSICION=$Exposicion bash -s arrancar"
+          "tr -d '\r' < ~/demo_nuevo/arrancar_kaira.sh | KAIRA_VENTANA=$Ventana KAIRA_EXPOSICION=$Exposicion bash -s $modo"
 cmd /c "tar -cf - -C `"$pi`" kaira_server.py camara_lidar.py arrancar_kaira.sh | ssh $opciones $destino `"$remoto`""
 $codigo = $LASTEXITCODE
+
+if ($VersionMiguel) {
+    if ($codigo -ne 0) { exit $codigo }
+    Write-Host ""
+    Write-Host "== PLAN C: kaira_server.py de Miguel en primer plano (pide la contrasena otra vez)" -ForegroundColor Yellow
+    Write-Host "   Escribe las ordenes y Enter:  observar | seguir | seguir 1.5 | lidar | lidar 1.5 | stop" -ForegroundColor Yellow
+    Write-Host "   La app sigue sirviendo para pastillas y video (no para moverlo). Para salir: salir  o  Ctrl+C" -ForegroundColor Yellow
+    Write-Host "   NO cierres esta ventana durante la demo: al cerrarla el conejo se para." -ForegroundColor Yellow
+    ssh -t $opciones.Split(" ") $destino "cd ~/miguel && python3 kaira_server.py"
+    exit $LASTEXITCODE
+}
 
 Write-Host "== Comprobando desde este PC" -ForegroundColor Cyan
 try {

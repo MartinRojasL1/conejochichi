@@ -49,3 +49,11 @@ powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion lidar -D
 powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -Accion stop
 ```
 Si la cámara no está enchufada, el conejo arranca igual (sin vídeo) y el comando lo avisa: usa este plan B.
+
+## Plan C: la versión de Miguel tal cual (si lo nuevo falla)
+Lo de la app (botones de movimiento) y el recorte del ojo no se probaron con el robot. Si algo va mal:
+- Menú: **M**, o `powershell -ExecutionPolicy Bypass -File demo\preparar_demo.ps1 -VersionMiguel`
+- Instala `kaira_server.py` y `camara_lidar.py` del commit de Miguel (`dc585ac`) y abre **su terminal**
+  en la Pi (pide la contraseña dos veces). Ahí se escribe: `observar`, `seguir`, `seguir 1.5`, `lidar`, `stop`.
+- La app sirve para pastillas y vídeo, no para moverlo. **No cierres esa ventana**: al cerrarla se para.
+- Para volver a lo nuevo: menú **1**.

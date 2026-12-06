@@ -18,6 +18,7 @@ echo   4  STOP (motores sueltos)
 echo   5  WATCH (gira y mira, no avanza)
 echo   6  FOLLOW (seguir con camara + lidar)
 echo   7  PLAN B: LIDAR FOLLOW (solo lidar, sin camara)
+echo   M  PLAN C: VERSION DE MIGUEL tal cual (ordenes escritas en su terminal)
 echo.
 echo   8  Ver ESTADO (pide la contrasena)
 echo   9  CERRAR el programa del conejo (pide la contrasena)
@@ -29,6 +30,7 @@ set /p "OPC=  Escribe el numero y pulsa Enter: "
 if not defined OPC goto menu
 if /i "%OPC%"=="S" exit /b
 if /i "%OPC%"=="0" set "OPC=10"
+if /i "%OPC%"=="M" goto version_miguel
 echo.
 if "%OPC%"=="1"  %PS% -Ip %IP%
 if "%OPC%"=="2"  %PS% -Ip %IP% -Ventana off
@@ -60,6 +62,12 @@ set "DIST=1.0"
 set /p "DIST=  A cuantos metros se queda (Enter = 1.0): "
 %PS% -Ip %IP% -Accion lidar -Distancia %DIST%
 echo   Si te pierde: ponte delante y vuelve a elegir 7.
+goto pausa
+
+:version_miguel
+echo   Instala la version de Miguel (sin mis cambios) y abre su terminal en la Pi.
+echo   Escribe alli: observar / seguir / lidar / stop. NO cierres esa ventana durante la demo.
+%PS% -Ip %IP% -VersionMiguel
 goto pausa
 
 :cambiar_ip
