@@ -1,67 +1,49 @@
-# Kaira 🐰
+Kaira 🐰
 
-Conejo robot de compañía (hackathon): da pastillas levantando la cola, sigue a la persona con la cámara, y más.
+Robotic companion bunny (hackathon project): it dispenses pills by lifting its tail, follows the person using its camera, and more.
 
-Equipo: Hernán (mecánica) · Juan Pablo (electrónica) · Miguel (visión/IA) · Martin (cerebro, sonido, demo).
+Team: Hernán (mechanics) · Juan Pablo (electronics) · Miguel (vision/AI) · Martin (brain, sound, demo).
 
-## Carpetas
+Folders
+Folder	Contents
+pi/	Code that runs on the Raspberry Pi 5
+app/	Mobile app (Expo Go)
+cad/	Test base for 3D printing
+antiguo/	First skeleton (F0). No longer used, kept for reference
+pi/
+File	Purpose	Status
+kaira_server.py	Main program: following + pills + API for the app (port 8080)	Testing
+motor_radar_cam.py	Following with camera + lidar: starts by only rotating; with the seguir (follow) command it approaches the person up to the chosen distance (port 8000)	Rotation tested; seguir in testing
+camara_lidar.py	Person (camera) + distance (lidar) and calibration; used by motor_radar_cam.py (port 8000)	Works
+seguir_persona.py	Follows the person with camera + wheels	Works, being tuned
+motor_test.py	Test for the STS3215 motors and servos (by Juan Pablo)	Works
+ver_persona.py	Detects people and shows them in the browser (port 8000)	Works
+ver_camara.py	Shows the camera feed in the browser (port 8000)	Works
+pastilla_hora.py	First version: releases the pill at a set time (port 8080)	Works
+prueba_cola.py	Moves the tail servo (GPIO12)	Works
 
-| Carpeta | Qué hay |
-| --- | --- |
-| `pi/` | Código que corre en la Raspberry Pi 5 |
-| `app/` | App del móvil (Expo Go) |
-| `cad/` | Base de prueba para imprimir en 3D |
-| `antiguo/` | Primer esqueleto (F0). Ya no se usa, se guarda de referencia |
+What each script does, how to use it, and the conventions (wheel IDs, angles, ports): pi/README.md.
 
-### `pi/`
+The vision model files are not on GitHub (they are too large). On the Pi, inside pi/:
 
-| Archivo | Para qué | Estado |
-| --- | --- | --- |
-| `kaira_server.py` | **Programa principal**: seguir + pastillas + API para la app (puerto 8080) | En pruebas |
-| `motor_radar_cam.py` | Seguir con cámara + lidar: arranca solo girando; con la orden `seguir` se acerca hasta la distancia elegida (puerto 8000) | Giro probado; `seguir` en pruebas |
-| `camara_lidar.py` | Persona (cámara) + distancia (lidar) y calibración; lo usa `motor_radar_cam.py` (puerto 8000) | Funciona |
-| `seguir_persona.py` | Seguir a la persona con cámara + ruedas | Funciona, se está afinando |
-| `motor_test.py` | Test de motores STS3215 y servos (de Juan Pablo) | Funciona |
-| `ver_persona.py` | Detecta personas y lo muestra en el navegador (puerto 8000) | Funciona |
-| `ver_camara.py` | Ver la cámara en el navegador (puerto 8000) | Funciona |
-| `pastilla_hora.py` | Primera versión: suelta la pastilla a una hora (puerto 8080) | Funciona |
-| `prueba_cola.py` | Mueve el servo de la cola (GPIO12) | Funciona |
-
-**Qué hace cada script, cómo usarlo y las convenciones (IDs de las ruedas, ángulos, puertos): [`pi/README.md`](pi/README.md).**
-
-Los archivos del modelo de visión **no están en GitHub** (pesan mucho). En la Pi, dentro de `pi/`:
-
-```
 wget https://raw.githubusercontent.com/djmv/MobilNet_SSD_opencv/master/MobileNetSSD_deploy.prototxt
 wget https://github.com/djmv/MobilNet_SSD_opencv/raw/master/MobileNetSSD_deploy.caffemodel
-```
 
-Arrancar:
+Run:
 
-```
 cd pi
-python3 kaira_server.py        # en la Pi
-python3 kaira_server.py --sim  # en el portátil, sin hardware
-```
-
-### `app/`
-
-```
+python3 kaira_server.py        # on the Pi
+python3 kaira_server.py --sim  # on a laptop, without hardware
+app/
 cd app
 npm install
 npx expo install react-native-webview expo-notifications
 npx expo start
-```
 
-Escanea el QR con Expo Go y pon la IP de la Pi en Ajustes (la rueda arriba a la derecha).
+Scan the QR code with Expo Go and enter the Pi's IP address in Settings (the gear icon at the top right).
 
-#### Lo que la app usa de la Pi
+What the app uses from the Pi
+What	Where	Format
+Dance	POST /bailar	returns {"ok": true}; while dancing, /estado → "estado": "BAILANDO"
 
-| Qué | Dónde | Formato |
-| --- | --- | --- |
-| Bailar | `POST /bailar` | responde `{"ok": true}`; mientras baila, `/estado` → `"estado": "BAILANDO"` |
-
-Avisos de la app (notificaciones locales): 1 minuto antes de cada toma y a la hora de la toma.
-La función de Instagram / pipí se quitó de la app (no hubo tiempo para el mecanismo del pipí).
-
-YouTube Link: https://youtube.com/shorts/JPaLxl7Zgg4?is=y15v2bS6rpMNNMpg
+App reminders (local notifications): 1 minute before each dose and at the time of the dose. The Instagram / pee feature was removed from the app (there was no time to build the pee mechanism).
