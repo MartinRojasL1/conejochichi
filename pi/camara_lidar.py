@@ -31,6 +31,7 @@ Calibrar (cada vez que se mueva la camara o la lidar):
   F_REL, CX_REL (lente) no cambian si no se cambia la camara ni su resolucion.
 
 Sin lidar conectada funciona igual, solo con la camara (la distancia sale como null).
+Sin camara avisa y sigue (imagen gris): solo funciona la lidar.
 Necesita en la misma carpeta: MobileNetSSD_deploy.prototxt y MobileNetSSD_deploy.caffemodel
 """
 import json
@@ -55,8 +56,9 @@ ANCHO_WEB = 1280            # ancho de la imagen que se manda al navegador (640 
 # Lente (medida 5/12 a 1920x1080 con dos botellas y un palo a angulos conocidos; modelo pinhole):
 F_REL = 0.348               # focal / ancho de la imagen (668 px a 1920)
 CX_REL = 0.512              # centro optico / ancho (la lente esta ~22 px a la derecha del centro)
-LIDAR_GIRO_DEG = 45.0       # hacia donde apunta el triangulo de la lidar respecto a la camara (+ = a su
-                            #   izquierda). 6/12: montada girada 45 deg a la izquierda. Afinar con la botella
+LIDAR_GIRO_DEG = -45.0      # hacia donde apunta el triangulo de la lidar respecto a la camara (+ = a su
+                            #   izquierda, - = a su derecha). 6/12 9:00: girada 45 deg a la DERECHA (antes
+                            #   estaba a la izquierda: +45). Afinar con la botella
 DESFASE_DEG = 0.0           # 0: el 0 de los angulos es la camara (LIDAR_GIRO_DEG ya gira la lidar a sus ejes)
 CAM_X_M = 0.055             # camara por delante del centro de la lidar (m, hacia donde mira). 6/12, calibre
 CAM_Y_M = 0.032             # camara a la izquierda del centro de la lidar (m, + = izquierda). 6/12: ojo
@@ -182,16 +184,19 @@ def abrir_camara():
             print(f"Camara encontrada en /dev/video{i}")
             return cam
         cam.release()
-    sys.exit("No encuentro la camara. Comprueba el USB con: lsusb")
+    print("AVISO: no encuentro la camara (comprueba el USB con: lsusb). Sigo sin camara: solo la lidar "
+          "(en los scripts con motores, el modo lidar)")
+    return None
 
 
 cam = abrir_camara()
-# 1920x1080 MJPG: el campo de vision completo del sensor (los modos mas pequenos recortan).
-cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
-cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
-cam.set(cv2.CAP_PROP_FPS, FPS)
-print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
+if cam is not None:
+    # 1920x1080 MJPG: el campo de vision completo del sensor (los modos mas pequenos recortan).
+    cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    cam.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
+    cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+    cam.set(cv2.CAP_PROP_FPS, FPS)
+    print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
 
 candado = threading.Lock()
 ultima_imagen = None
@@ -251,9 +256,28 @@ def seguir_con_lidar(vuelta, angulo, dist):
     return math.degrees(math.atan2(ym, xm)), math.hypot(xm, ym), int(m.sum())
 
 
+def objeto_delante(vuelta, ang_max_deg, dist_min_m, dist_max_m):
+    """Modo solo lidar: el grupo de puntos mas cercano delante (dentro de +-ang_max_deg y entre dist_min_m y
+    dist_max_m) -> (angulo_deg, distancia_m, puntos) de su centro, o None si no hay nada."""
+    if vuelta is None:
+        return None
+    a, d = vuelta[:, 0], vuelta[:, 1]
+    m = (np.abs(a) <= ang_max_deg) & (d >= dist_min_m) & (d <= dist_max_m)
+    if not m.any():
+        return None
+    k = int(np.argmin(np.where(m, d, np.inf)))
+    return seguir_con_lidar(vuelta, float(a[k]), float(d[k]))
+
+
 def capturar():
     """Lee la camara y prepara el JPG con los recuadros, el angulo y la distancia."""
     global ultima_imagen, ultima_foto
+    if cam is None:                                   # sin camara: imagen gris fija en la web
+        gris = np.full((360, 640, 3), 60, np.uint8)
+        cv2.putText(gris, "sin camara", (220, 190), cv2.FONT_HERSHEY_SIMPLEX, 1, (200, 200, 200), 2)
+        with candado:
+            ultima_foto = cv2.imencode(".jpg", gris)[1].tobytes()
+        return
     while True:
         ok, imagen = cam.read()
         if not ok:

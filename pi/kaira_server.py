@@ -40,10 +40,11 @@ Aviso al movil por ntfy (opcional, tambien para las caidas): KAIRA_NTFY=<canal> 
 POST con el JSON de /alerta al saltar una caida (opcional):  ALERTA_URL=http://... python3 kaira_server.py
 
 Comandos en la terminal mientras corre (para probar; la app no los necesita):
-  observar | seguir | seguir 1.5 | dist 0.8 | stop | cam 10 | cam auto
+  observar | seguir | seguir 1.5 | lidar | lidar 1.5 | dist 0.8 | stop | cam 10 | cam auto
   alerta | alerta ok | alerta prueba | alerta 5 | salir | ayuda
 Arranca en "stop" (ORDEN_INICIAL): motores desactivados; la camara, la lidar, las caidas y las pastillas
 funcionan. "observar": gira y mueve la cabeza para no perder a la persona. "seguir": ademas se acerca.
+"lidar": sigue solo con la lidar lo mas cercano delante (sin camara; no distingue personas de muebles).
 
 Como se detecta una caida (los detalles y las pruebas, en camara_lidar_call.py):
   - "tumbada": el recuadro de la persona seguida pasa a ser ancho (ancho/alto >= RATIO_SUELO) poco
@@ -101,6 +102,9 @@ PERDIDA_S = 1.0            # sin persona (o sin detecciones) durante este tiempo
 USAR_ANGULO_LIDAR = False  # False: angulo del centro del recuadro (camara). True: angulo de la lidar
 USAR_SEGUIMIENTO_LIDAR = True   # si la camara la pierde, sigue con la posicion de la lidar
 SALTO_MAX_DEG = 25.0       # solo acepta la de la lidar si esta a menos de 25 deg de la que seguia
+LIDAR_SOLO_ANG_DEG = 30.0  # modo "lidar": al empezar sigue lo mas cercano dentro de +-30 deg...
+LIDAR_SOLO_DIST_M = (0.4, 2.0)   # ...y entre 0,4 y 2 m (mas cerca suele ser el propio conejo)
+LIDAR_PERDIDA_S = 1.5      # modo "lidar": si no la encuentra en este tiempo la da por perdida (escribir lidar)
 PERIODO_DETECCION = 0.1    # s entre detecciones (camara_lidar usa 0.3; mas rapido = control mas fino)
 CONFIANZA_MIN = 0.5        # minimo de MobileNet para contar como persona (a alguien tumbado lo ve peor: 0.4)
 # ---- Camara (tercer motor: STS3215 en modo posicion que inclina la camara arriba/abajo) ----
@@ -546,7 +550,7 @@ class Caidas:
         self.t_inicio = None        # desde cuando esta en el suelo
         self.sitio = None           # (angulo_deg, distancia_m | None) donde esta en el suelo
         self.t_de_pie = None        # ultima vez que la vio de pie
-        self.de_pie = None          # (angulo_deg, distancia_m | None, cerca_del_borde) de esa vez
+        self.de_pie = None          # (angulo_deg, distancia_m | None, cerca_del_borde, lidar ahi) de esa vez
         self.n_suelo = self.n_pie = self.n_desaparece = 0
         self.t_primero_suelo = self.t_ultimo_suelo = None
         self.ratio = None           # ancho/alto del ultimo recuadro (para la web)
@@ -571,7 +575,10 @@ class Caidas:
             if self.estado == "normal":
                 if de_pie:
                     borde = x1 <= BORDE_REL * ancho or x2 >= (1 - BORDE_REL) * ancho
-                    self.t_de_pie, self.de_pie = ahora, (ang, dist, borde)
+                    # lo que ve la lidar donde esta de pie: si ya es "ancho" (pared o mueble detras, la lidar
+                    # no le dio en las piernas), luego "ancho" no puede contar como cuerpo tumbado
+                    ahi = lidar_sitio(vuelta, ang, dist)[0] if vuelta is not None and dist is not None else None
+                    self.t_de_pie, self.de_pie = ahora, (ang, dist, borde, ahi)
                     self.n_suelo = 0
                 elif suelo:
                     if self.t_ultimo_suelo is None or ahora - self.t_ultimo_suelo > 2.0:
@@ -604,14 +611,15 @@ class Caidas:
                 or ahora - self.t_de_pie > DESAPARECE_S):
             self.n_desaparece = 0
             return
-        ang, dist, borde = self.de_pie
+        ang, dist, borde, ahi_de_pie = self.de_pie
         if borde or dist is None or vuelta is None:      # sin la lidar no se puede saber: no cuenta
             self.n_desaparece = 0
             return
         self.lidar = lidar_sitio(vuelta, ang, dist)
-        if self.lidar[0] == "piernas" or (self.lidar[0] == "nada" and lidar_la_sigue):
-            self.n_desaparece = 0                         # sus piernas siguen ahi, o se fue andando
-            return
+        if (self.lidar[0] == "piernas" or (self.lidar[0] == "nada" and lidar_la_sigue)
+                or (self.lidar[0] == "ancho" and ahi_de_pie == "ancho")):
+            self.n_desaparece = 0                         # sus piernas siguen ahi, se fue andando, o lo ancho
+            return                                        #   ya estaba (pared o mueble)
         self.n_desaparece += 1
         if self.n_desaparece >= CONFIRMAR_N:
             self._empezar(self.t_de_pie, "desaparecio", ang, dist)
@@ -722,11 +730,61 @@ class Caidas:
 caidas = Caidas()
 
 
+class LidarSolo:
+    """Modo "lidar": sigue, solo con la lidar, lo que tenia mas cerca delante al escribir "lidar".
+    Sirve aunque la camara no vea nada (o no este conectada). No distingue personas de muebles: si la
+    persona pasa muy cerca de una silla, puede quedarse con la silla."""
+
+    def __init__(self):
+        self.candado = threading.Lock()
+        self.buscar = False
+        self.objetivo = None        # (angulo_deg, distancia_m)
+        self.t_visto = 0.0
+        self.avisado = False
+
+    def pedir(self):
+        """Busca de nuevo lo mas cercano delante (comando lidar)."""
+        with self.candado:
+            self.buscar, self.objetivo, self.avisado = True, None, False
+
+    def soltar(self):
+        with self.candado:
+            self.buscar, self.objetivo = False, None
+
+    def paso(self, vuelta, ahora):
+        """Con cada vuelta nueva de la lidar: {"angulo", "dist", "fuente"} de lo que sigue, o None."""
+        with self.candado:
+            if self.buscar:
+                o = cl.objeto_delante(vuelta, LIDAR_SOLO_ANG_DEG, *LIDAR_SOLO_DIST_M)
+                if o is None:
+                    if not self.avisado:
+                        print(f"[lidar] no veo nada delante (entre {LIDAR_SOLO_DIST_M[0]} y {LIDAR_SOLO_DIST_M[1]} m, "
+                              f"+-{LIDAR_SOLO_ANG_DEG:.0f} deg): ponte delante")
+                        self.avisado = True
+                    return None
+                self.buscar, self.objetivo, self.t_visto = False, (o[0], o[1]), ahora
+                print(f"[lidar] sigo a lo que hay a {o[0]:+.0f} deg y {o[1]:.2f} m")
+            if self.objetivo is None:
+                return None
+            r = cl.seguir_con_lidar(vuelta, *self.objetivo)
+            if r is None:
+                if ahora - self.t_visto > LIDAR_PERDIDA_S:
+                    self.objetivo = None
+                    print("[lidar] la he perdido: me paro. Ponte delante y escribe: lidar")
+                return None
+            self.objetivo, self.t_visto = (r[0], r[1]), ahora
+            return {"angulo": r[0], "dist": r[1], "fuente": "lidar"}
+
+
+lidar_solo = LidarSolo()
+
+
 # =========================================================================== ordenes desde la terminal
 AYUDA = (f"Comandos (escribe y pulsa Enter):\n"
          f"  observar      giro y muevo la cabeza para no perderla; no avanzo\n"
          f"  seguir        lo mismo y me acerco a la persona hasta {DIST_OBJETIVO_M:.1f} m\n"
          f"  seguir 1.5    lo mismo, a 1.5 m\n"
+         f"  lidar         sigo lo mas cercano delante solo con la lidar (sin camara); lidar 1.5 = a 1,5 m\n"
          f"  dist 0.8      cambia la distancia sin cambiar de modo\n"
          f"  stop          motores desactivados (modo al arrancar); camara, lidar y caidas siguen\n"
          f"  cam 10        camara fija a +10 deg (+ = arriba, max. +-{TILT_LIMITE_DEG:.0f})\n"
@@ -800,10 +858,10 @@ def ejecutar(linea):
     if cmd == "salir":
         os.kill(os.getpid(), signal.SIGINT)            # como Ctrl+C: para las ruedas y cierra el programa
         return "SALIR: paro las ruedas y cierro el programa"
-    if cmd not in ("seguir", "observar", "stop", "dist"):
+    if cmd not in ("seguir", "observar", "stop", "dist", "lidar"):
         return AYUDA
     dist = None
-    if len(partes) > 1 and cmd in ("seguir", "dist"):
+    if len(partes) > 1 and cmd in ("seguir", "dist", "lidar"):
         try:
             dist = float(partes[1])
         except ValueError:
@@ -823,6 +881,10 @@ def ejecutar(linea):
             nadie = seguimiento["error_deg"] is None
         return (f"SEGUIR: me acerco hasta {d:.2f} m"
                 + ("  (ahora no veo a nadie: sigo a la primera persona que aparezca)" if nadie else ""))
+    if cmd == "lidar":
+        lidar_solo.pedir()
+        return (f"LIDAR: sigo solo con la lidar lo mas cercano delante (entre {LIDAR_SOLO_DIST_M[0]} y "
+                f"{LIDAR_SOLO_DIST_M[1]} m, +-{LIDAR_SOLO_ANG_DEG:.0f} deg) hasta {d:.2f} m. Ponte delante")
     return {"observar": "OBSERVAR: giro y muevo la cabeza para no perderla; no avanzo",
             "stop": "STOP: motores desactivados (ruedas sin par, cabeza quieta). Camara, lidar y aviso de caida siguen"}[cmd]
 
@@ -898,6 +960,7 @@ def _controlar(ruedas, camara):
     caja_seguida = None
     situacion = "esperando detecciones"
     orden_previo = None
+    ultima_vuelta = None
     ultimo_texto = None
     while True:
         time.sleep(0.02)
@@ -910,6 +973,8 @@ def _controlar(ruedas, camara):
                 ruedas.desactivar()
             else:
                 ruedas.activar()
+            if orden != "lidar":
+                lidar_solo.soltar()
             orden_previo = orden
         ahora = time.monotonic()
         nueva = lista is not ultima_lista
@@ -919,23 +984,38 @@ def _controlar(ruedas, camara):
                 f = 1.0 / max(1e-3, ahora - t_lista)
                 hz = f if hz == 0 else 0.8 * hz + 0.2 * f
             t_lista = ahora
+        nueva_cam, lista_cam = nueva, lista          # lo que ve la camara (para las caidas)
+        obj_lidar = None
+        if orden == "lidar":                         # modo solo lidar: para seguir solo cuenta la lidar
+            vuelta = cl.lidar.ultima()[0]
+            nueva = vuelta is not None and vuelta is not ultima_vuelta
+            if nueva:
+                ultima_vuelta = vuelta
+                obj_lidar = lidar_solo.paso(vuelta, ahora)
+            lista = []
 
-        obj = None                                   # la camara no la ve: posicion de la lidar
-        if nueva and not lista and USAR_SEGUIMIENTO_LIDAR and error is not None:
+        obj = obj_lidar                              # la camara no la ve: posicion de la lidar
+        if orden != "lidar" and nueva and not lista and USAR_SEGUIMIENTO_LIDAR and error is not None:
             with cl.candado:
                 obj = cl.objetivo
             if (obj is None or obj["fuente"] != "lidar" or obj["dist"] is None
                     or abs(obj["angulo"] - error) > SALTO_MAX_DEG):
                 obj = None
 
-        if nueva and not lista and imagen is not None:   # caidas: la camara no ve a nadie
+        if nueva_cam and not lista_cam and imagen is not None:   # caidas: la camara no ve a nadie
             with cl.candado:                             # la lidar de camara_lidar la sigue moviendose?
                 sigue = cl.objetivo is not None and cl.objetivo["fuente"] == "lidar"
             caidas.observar(ahora, None, imagen.shape[1], imagen.shape[0], cl.lidar.ultima()[0], sigue)
+        if orden == "lidar" and nueva_cam and lista_cam and imagen is not None:   # caidas tambien en modo lidar
+            pc = elegir(lista_cam, imagen.shape[1], error, dist)
+            x1, _, x2, _ = pc["caja"]
+            caidas.observar(ahora, {"caja": pc["caja"], "dist": pc["dist"],
+                                    "angulo": cl.angulo_de_pixel((x1 + x2) / 2, imagen.shape[1]) + cl.DESFASE_DEG},
+                            imagen.shape[1], imagen.shape[0], cl.lidar.ultima()[0])
 
-        if nueva and (lista or obj) and imagen is not None:
-            ancho = imagen.shape[1]
+        if nueva and (lista or obj) and (imagen is not None or obj is not None):
             if lista:
+                ancho = imagen.shape[1]
                 p = elegir(lista, ancho, error, dist)
                 a, d_nueva = angulo(p, ancho), p["dist"]
                 caja_seguida = p["caja"]
@@ -962,7 +1042,7 @@ def _controlar(ruedas, camara):
             texto_giro = "centrado" if centrado else ("gira a la izq" if error > 0 else "gira a la der")
 
             avance, texto_avance = 0, ""
-            if orden == "seguir":
+            if orden in ("seguir", "lidar"):
                 if caidas.bloquea_avance():
                     avanzando, texto_avance = False, "posible caida: no avanza"
                 elif dist is None:
@@ -1005,7 +1085,7 @@ def _controlar(ruedas, camara):
             camara.mover(0.0)                         # sin persona un rato -> camara al centro
 
         caidas.tick(ahora)                            # posible_caida -> caida (alerta) al pasar T_CAIDA_S
-        if orden != "seguir" or caidas.bloquea_avance():
+        if orden not in ("seguir", "lidar") or caidas.bloquea_avance():
             avance = 0                                # "observar", "stop" y una caida cortan el avance
         if orden == "stop":
             giro = 0
@@ -1025,7 +1105,7 @@ def _controlar(ruedas, camara):
         nuevo = "ESPERANDO" if not hay_persona else ("SIGUIENDO" if (giro or avance) else "CERCA")
 
         izq, der = (ruedas.ultima or (0, 0))
-        cabecera = f"[SEGUIR a {dist_obj:.2f} m]" if orden == "seguir" else f"[{orden.upper()}]"
+        cabecera = f"[{orden.upper()} a {dist_obj:.2f} m]" if orden in ("seguir", "lidar") else f"[{orden.upper()}]"
         texto = f"{cabecera} {situacion_texto}"
         texto += f"  |  error {error:+.1f} deg" if error is not None else "  |  error -"
         texto += f"  |  {dist:.2f} m" if dist is not None else "  |  sin distancia"
@@ -1058,6 +1138,9 @@ def capturar_app():
     """Lee la camara (la abre camara_lidar), se la pasa a la deteccion y prepara el JPG para la app,
     con el recuadro de la persona seguida y el estado (como antes) y, si hay, el aviso de caida."""
     global ultima_foto
+    if cl.cam is None:                             # camara_lidar no encontro la camara: imagen gris
+        imagen_gris()
+        return
     while True:
         ok, imagen = cl.cam.read()
         if not ok:
