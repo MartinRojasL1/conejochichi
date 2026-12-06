@@ -34,7 +34,7 @@ function unMinutoAntes(hora) {
 }
 
 // Por cada toma activa, dos avisos diarios: 1 minuto antes y a la hora.
-// Solo borra los avisos de tomas (no toca el aviso del pipí).
+// Solo borra los avisos de tomas.
 export async function programarTomas(tomas) {
   await cancelarLosQueEmpiezanPor("toma-");
   for (const toma of tomas.filter((t) => t.activa)) {
@@ -53,41 +53,7 @@ export async function programarTomas(tomas) {
   }
 }
 
-// Instagram abierta: programa el aviso "voy a hacer pipí" antes del límite.
-// Se programa con tiempo, así llega aunque estés en Instagram con la app de Kaira cerrada.
-let pipiProgramado = null; // `${inicio}-${limite}` del aviso que ya está programado
-
-export async function vigilarPipi(movil) {
-  if (!movil?.fuera) {
-    if (pipiProgramado) {
-      pipiProgramado = null;
-      await cancelarLosQueEmpiezanPor("pipi-");
-    }
-    return;
-  }
-  const inicio = Math.round(Date.now() / 1000 - movil.segundos);
-  const clave = `${Math.round(inicio / 5)}-${movil.limite}`; // ±5 s de margen entre lecturas
-  if (clave === pipiProgramado) return;
-  pipiProgramado = clave;
+// Versiones antiguas de la app programaban avisos de "pipí": borrarlos si quedó alguno
+export async function borrarAvisosViejos() {
   await cancelarLosQueEmpiezanPor("pipi-");
-
-  // Aviso 1 minuto antes; con límites cortos (demo de 30 s) avisa a mitad de tiempo
-  const antes = Math.min(60, Math.round(movil.limite / 2));
-  const queda = antes >= 60 ? "1 minute" : `${antes} seconds`;
-  const hastaAviso = movil.limite - antes - movil.segundos;
-  const hastaPipi = movil.limite - movil.segundos;
-  if (hastaAviso > 0) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: "pipi-aviso",
-      content: { title: "⚠️ I'm going to pee!", body: `You've been on Instagram too long. Close it: ${queda} left. — Kaira 🐰`, sound: true },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(hastaAviso) },
-    });
-  }
-  if (hastaPipi > 0) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: "pipi-ya",
-      content: { title: "💦 Kaira peed", body: "She warned you… Close Instagram to calm her down.", sound: true },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(hastaPipi) },
-    });
-  }
 }

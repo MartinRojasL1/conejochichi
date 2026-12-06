@@ -4,7 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as api from "./src/api";
 import Ajustes from "./src/componentes/Ajustes";
 import { IconoConejo, IconoPastilla } from "./src/componentes/Iconos";
-import { pedirPermiso, vigilarPipi } from "./src/notificaciones";
+import { borrarAvisosViejos, pedirPermiso } from "./src/notificaciones";
 import Inicio from "./src/pantallas/Inicio";
 import Pastillas from "./src/pantallas/Pastillas";
 import { color } from "./src/tema";
@@ -19,16 +19,16 @@ export default function App() {
   const [ip, setIp] = useState(api.getIp());
   const [estado, setEstado] = useState(null); // null = sin conexión
   const [ajustes, setAjustes] = useState(false);
-  const [limite, setLimite] = useState(300); // segundos con el móvil antes del pipí
 
   useEffect(() => {
     pedirPermiso().catch(() => {});
+    borrarAvisosViejos().catch(() => {});
   }, []);
 
   const [refresco, setRefresco] = useState(0);
   const refrescar = () => setTimeout(() => setRefresco((n) => n + 1), 150);
 
-  // Preguntar a Kaira cómo está cada 2 s (lo usan Inicio y los avisos del pipí)
+  // Preguntar a Kaira cómo está cada 2 s
   useEffect(() => {
     let activo = true;
     async function preguntar() {
@@ -36,8 +36,6 @@ export default function App() {
         const datos = await api.leerEstado();
         if (!activo) return;
         setEstado(datos);
-        if (datos.movil?.limite) setLimite(datos.movil.limite);
-        vigilarPipi(datos.movil).catch(() => {});
       } catch {
         if (activo) setEstado(null);
       }
@@ -56,15 +54,6 @@ export default function App() {
     setEstado(null);
   }
 
-  async function cambiarLimite(segundos) {
-    setLimite(segundos);
-    try {
-      await api.cambiarLimiteMovil(segundos);
-    } catch {
-      // Si la Pi aún no tiene /movil, el límite se queda solo en la app
-    }
-  }
-
   return (
     <View style={estilos.app}>
       <StatusBar style="dark" />
@@ -73,9 +62,6 @@ export default function App() {
           <Inicio
             ip={ip}
             estado={estado}
-            limite={limite}
-            onCambiarLimite={cambiarLimite}
-            onSimularInstagram={(abierta) => api.instagram(abierta).then(refrescar).catch(() => {})}
             onAccion={refrescar}
             onAbrirAjustes={() => setAjustes(true)}
           />

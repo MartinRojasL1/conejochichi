@@ -7,8 +7,6 @@ let tomas = [
 ];
 let historial = [];
 let estadoTemporal = null; // { estado, hasta } para PASTILLA y BAILANDO
-let instagramDesde = null; // ms en que se "abrió" Instagram
-let limite = 30; // segundos (demo)
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -23,19 +21,13 @@ function proxima() {
 export async function leerEstado() {
   await espera(80);
   const ahora = Date.now();
-  const segundos = instagramDesde ? Math.floor((ahora - instagramDesde) / 1000) : 0;
-  const antes = Math.min(60, Math.round(limite / 2));
   let estado = "CERCA";
-  if (instagramDesde && segundos >= limite) estado = "PIPI";
-  else if (instagramDesde && segundos >= limite - antes) estado = "AVISO";
-  else if (estadoTemporal && ahora < estadoTemporal.hasta) estado = estadoTemporal.estado;
-  else if (instagramDesde) estado = "ESPERANDO";
+  if (estadoTemporal && ahora < estadoTemporal.hasta) estado = estadoTemporal.estado;
   return {
     estado,
-    persona: !instagramDesde,
+    persona: true,
     hora: hhmm(new Date()),
     proxima: proxima(),
-    movil: { fuera: !!instagramDesde, segundos, limite },
     demo: true,
   };
 }
@@ -74,15 +66,3 @@ export async function bailar() {
   return { ok: true };
 }
 
-export async function cambiarLimiteMovil(segundos) {
-  await espera(80);
-  limite = segundos;
-  return { limite };
-}
-
-// Lo que haría el Atajo del iPhone al abrir / cerrar Instagram
-export async function instagram(abierta) {
-  await espera(80);
-  instagramDesde = abierta ? Date.now() : null;
-  return { abierta };
-}

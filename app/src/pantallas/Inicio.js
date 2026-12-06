@@ -6,7 +6,6 @@ import Camara from "../componentes/Camara";
 import Conejo from "../componentes/Conejo";
 import { IconoAjustes } from "../componentes/Iconos";
 import Tarjeta from "../componentes/Tarjeta";
-import TiempoMovil from "../componentes/TiempoMovil";
 import { color, sombra } from "../tema";
 
 // Cómo se ve Kaira en cada estado que manda la Pi
@@ -16,12 +15,10 @@ const ESTADOS = {
   CERCA: { cara: "feliz", deco: "♥", texto: "Right next to you" },
   PASTILLA: { cara: "guino", deco: "💊", texto: "Giving you your pill" },
   BAILANDO: { cara: "feliz", deco: "♪ ♫", texto: "Dancing!", botar: true },
-  AVISO: { cara: "enfadada", deco: "!", texto: "Put the phone down…" },
-  PIPI: { cara: "enfadada", deco: "💦", texto: "She peed!" },
 };
 const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira isn't answering" };
 
-export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularInstagram, onAccion, onAbrirAjustes }) {
+export default function Inicio({ ip, estado, onAccion, onAbrirAjustes }) {
   const [mensaje, setMensaje] = useState("");
   const [enviando, setEnviando] = useState(null); // "pastilla" | "bailar" | null
 
@@ -105,13 +102,6 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
           <Text style={estilos.nota}>🔔 I'll remind you 1 minute before.</Text>
         </Tarjeta>
       ) : null}
-
-      <TiempoMovil
-        movil={conectada ? estado.movil ?? null : null}
-        limite={limite}
-        onCambiarLimite={onCambiarLimite}
-        onSimularInstagram={demo ? onSimularInstagram : null}
-      />
 
       <Camara ip={ip} conectada={conectada} />
     </ScrollView>

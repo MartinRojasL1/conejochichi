@@ -38,16 +38,10 @@ async function pedir(ruta, opciones = {}) {
 
 const post = (ruta, cuerpo) => pedir(ruta, { method: "POST", body: JSON.stringify(cuerpo ?? {}) });
 
-// GET /estado → { estado, persona, hora, proxima, movil?: { fuera, segundos, limite } }
+// GET /estado → { estado, persona, hora, proxima }
 export const leerEstado = () => (esDemo() ? sim.leerEstado() : pedir("/estado"));
 export const leerTomas = () => (esDemo() ? sim.leerTomas() : pedir("/tomas"));
 export const guardarTomas = (tomas) => (esDemo() ? sim.guardarTomas(tomas) : post("/tomas", tomas));
 export const leerHistorial = () => (esDemo() ? sim.leerHistorial() : pedir("/historial"));
 export const darPastilla = (id) => (esDemo() ? sim.darPastilla(id) : post("/pastilla", id ? { id } : {}));
-
-// Nuevas (la Pi tiene que añadirlas — ver README y Notion)
 export const bailar = () => (esDemo() ? sim.bailar() : post("/bailar"));
-export const cambiarLimiteMovil = (segundos) =>
-  esDemo() ? sim.cambiarLimiteMovil(segundos) : post("/movil", { limite: segundos });
-// Normalmente lo llama el Atajo del iPhone, no la app. La app solo lo usa en modo demo.
-export const instagram = (abierta) => (esDemo() ? sim.instagram(abierta) : post("/instagram", { abierta }));
