@@ -40,9 +40,10 @@ Aviso al movil por ntfy (opcional, tambien para las caidas): KAIRA_NTFY=<canal> 
 POST con el JSON de /alerta al saltar una caida (opcional):  ALERTA_URL=http://... python3 kaira_server.py
 
 Comandos en la terminal mientras corre (para probar; la app no los necesita):
-  seguir | seguir 1.5 | dist 0.8 | centrar | parar | cam 10 | cam auto
-  alerta | alerta ok | alerta prueba | alerta 5 | ayuda
-Arranca en "seguir" (ORDEN_INICIAL): se acerca a la persona hasta DIST_OBJETIVO_M.
+  observar | seguir | seguir 1.5 | dist 0.8 | stop | cam 10 | cam auto
+  alerta | alerta ok | alerta prueba | alerta 5 | salir | ayuda
+Arranca en "stop" (ORDEN_INICIAL): motores desactivados; la camara, la lidar, las caidas y las pastillas
+funcionan. "observar": gira y mueve la cabeza para no perder a la persona. "seguir": ademas se acerca.
 
 Como se detecta una caida (los detalles y las pruebas, en camara_lidar_call.py):
   - "tumbada": el recuadro de la persona seguida pasa a ser ancho (ancho/alto >= RATIO_SUELO) poco
@@ -75,7 +76,8 @@ ANCHO_APP = 640                # ancho del video que se manda a la app (movil: m
 
 # ---- Seguimiento: ruedas (los valores de camara_lidar_call.py / 3_motor_camara.py) --------
 WHEEL_LEFT, WHEEL_RIGHT = 2, 1   # como en seguir_persona.py: la izquierda es el ID 2
-ORDEN_INICIAL = "seguir"   # al arrancar: "seguir" (se acerca), "centrar" (solo gira) o "parar"
+ORDEN_INICIAL = "stop"     # al arrancar: "stop" (motores desactivados), "observar" (gira y mueve la
+                           #   cabeza, no avanza) o "seguir" (ademas se acerca)
 # Giro (probado el 5/12)
 GANANCIA = 25              # unidades de servo por grado de error (20 deg de error -> 500)
 GIRO_MAX = 1000            # velocidad maxima de cada rueda al girar (unidades del servo, max. 3000)
@@ -176,11 +178,13 @@ else:
 
 # =========================================================================== hardware
 class Ruedas:
-    """Manda la velocidad a las dos ruedas. Con --sin-motores no abre el bus y solo la apunta."""
+    """Las dos ruedas. Arrancan desactivadas (sin par: no se mueven); activar() al pasar a observar o
+    seguir, desactivar() con stop. Con --sin-motores no abre el bus y solo apunta las ordenes."""
 
     def __init__(self, puerto, activas):
         self.candado = threading.Lock()
         self.apagadas = False
+        self.par = False            # True = ruedas con par (observar / seguir); False = sueltas (stop)
         self.ultima = None          # (izq, der) enviada
         self.t_envio = 0.0
         self.bus = None
@@ -193,13 +197,13 @@ class Ruedas:
                 print(f"AVISO: la rueda ID {sid} no responde. Revisa con: python3 motor_test.py scan")
             elif modo != "wheel":
                 print(f"AVISO: la rueda ID {sid} esta en modo {modo}. Cambiala: python3 motor_test.py wheel {sid}")
-            self.bus.torque(sid, True)
 
     def mover(self, izq, der, forzar=False):
-        """Velocidad de cada rueda (+ = hacia delante). Solo escribe en el bus si cambia (o cada 1 s)."""
+        """Velocidad de cada rueda (+ = hacia delante). Solo escribe en el bus si cambia (o cada 1 s).
+        Desactivadas (stop) no manda nada."""
         izq, der = int(izq), int(der)
         with self.candado:
-            if self.apagadas:
+            if self.apagadas or not self.par:
                 return
             if not forzar and (izq, der) == self.ultima and time.monotonic() - self.t_envio < 1.0:
                 return
@@ -211,25 +215,48 @@ class Ruedas:
     def parar(self):
         self.mover(0, 0, forzar=True)
 
+    def activar(self):
+        """Da par a las ruedas, paradas (al pasar a observar o seguir)."""
+        with self.candado:
+            if self.apagadas or self.par:
+                return
+            if self.bus:
+                for sid in (WHEEL_LEFT, WHEEL_RIGHT):
+                    self.bus.set_speed(sid, 0)
+                    self.bus.torque(sid, True)
+            self.par, self.ultima, self.t_envio = True, (0, 0), time.monotonic()
+
+    def desactivar(self):
+        """Velocidad 0 y sin par: las ruedas no se mueven (stop y al arrancar)."""
+        with self.candado:
+            self.par = False
+            self._soltar()
+
     def apagar(self):
         """Para las ruedas y bloquea cualquier orden posterior (al salir).
         Primero bloquea y despues manda el 0: al reves, el control colaba otra velocidad justo despues
-        del 0 y las ruedas seguian girando hasta quitar la bateria (el STS3215 guarda la ultima velocidad).
-        Manda el 0 dos veces (por si se pierde un paquete) y quita el par de las ruedas."""
+        del 0 y las ruedas seguian girando hasta quitar la bateria (el STS3215 guarda la ultima velocidad)."""
         with self.candado:
             self.apagadas = True
-            self.ultima = (0, 0)
+            self.par = False
             if self.bus:
                 try:
-                    for _ in range(2):
-                        for sid in (WHEEL_LEFT, WHEEL_RIGHT):
-                            self.bus.set_speed(sid, 0)
-                    for sid in (WHEEL_LEFT, WHEEL_RIGHT):
-                        self.bus.torque(sid, False)      # sin par: la rueda queda suelta; al arrancar se activa
-                except Exception as e:
-                    print("AVISO: no pude parar las ruedas por el bus:", e)
+                    self._soltar()
                 finally:
                     self.bus.ser.close()
+
+    def _soltar(self):
+        """Con el candado cogido: manda el 0 dos veces (por si se pierde un paquete) y quita el par."""
+        self.ultima = (0, 0)
+        if self.bus:
+            try:
+                for _ in range(2):
+                    for sid in (WHEEL_LEFT, WHEEL_RIGHT):
+                        self.bus.set_speed(sid, 0)
+                for sid in (WHEEL_LEFT, WHEEL_RIGHT):
+                    self.bus.torque(sid, False)          # sin par: la rueda queda suelta
+            except Exception as e:
+                print("AVISO: no pude parar las ruedas por el bus:", e)
 
 
 class Camara:
@@ -267,7 +294,10 @@ class Camara:
                 bus.write(CAM_ID, 41, [TILT_ACEL])                          # 41 = aceleracion
                 bus.write(CAM_ID, 46, [TILT_VELOCIDAD & 0xFF, TILT_VELOCIDAD >> 8])   # 46 = velocidad
                 bus.torque(CAM_ID, True)
-            print(f"Camara ID {CAM_ID}: posicion {pos}, la llevo al centro ({TILT_CENTRO})")
+            signo = -1 if INVERTIR_TILT else 1
+            self.angulo = max(-TILT_LIMITE_DEG, min(TILT_LIMITE_DEG, signo * (pos - TILT_CENTRO) / PASOS_POR_GRADO))
+            self.enviada = pos
+            print(f"Camara ID {CAM_ID}: posicion {pos} ({self.angulo:+.1f} deg). Se queda ahi hasta observar o seguir")
 
     def desactivar(self, motivo):
         self.activa = False
@@ -594,7 +624,7 @@ class Caidas:
                 self.estado = "caida"
                 datos = self._disparar(ahora)
         if datos:
-            print(f"\n*** ALERTA {datos['id']}: CAIDA. Lleva {datos['en_suelo_s']:.0f} s en el suelo "
+            print(f"\a\n*** ALERTA {datos['id']}: CAIDA. Lleva {datos['en_suelo_s']:.0f} s en el suelo "
                   f"({datos['motivo']}). La app la ve en /alerta. Para confirmar: alerta ok ***\n")
             avisar_fuera(datos)
 
@@ -694,11 +724,11 @@ caidas = Caidas()
 
 # =========================================================================== ordenes desde la terminal
 AYUDA = (f"Comandos (escribe y pulsa Enter):\n"
-         f"  seguir        me acerco a la persona hasta {DIST_OBJETIVO_M:.1f} m (modo al arrancar: {ORDEN_INICIAL})\n"
+         f"  observar      giro y muevo la cabeza para no perderla; no avanzo\n"
+         f"  seguir        lo mismo y me acerco a la persona hasta {DIST_OBJETIVO_M:.1f} m\n"
          f"  seguir 1.5    lo mismo, a 1.5 m\n"
          f"  dist 0.8      cambia la distancia sin cambiar de modo\n"
-         f"  centrar       solo giro para mantenerla centrada\n"
-         f"  parar         ruedas y camara quietas\n"
+         f"  stop          motores desactivados (modo al arrancar); camara, lidar y caidas siguen\n"
          f"  cam 10        camara fija a +10 deg (+ = arriba, max. +-{TILT_LIMITE_DEG:.0f})\n"
          f"  cam auto      la camara vuelve a seguir a la persona\n"
          f"  alerta        estado de la deteccion de caidas\n"
@@ -707,8 +737,10 @@ AYUDA = (f"Comandos (escribe y pulsa Enter):\n"
          f"  alerta 5      alerta tras 5 s en el suelo (ahora {T_CAIDA_S:.0f} s)\n"
          f"  salir         para las ruedas y cierra el programa (como Ctrl+C)\n"
          f"  ayuda         esta lista")
-SINONIMOS = {"sigue": "seguir", "exit": "salir", "quit": "salir", "follow": "seguir", "centra": "centrar", "para": "parar", "stop": "parar",
-             "quieto": "parar", "distancia": "dist", "camara": "cam", "tilt": "cam", "caida": "alerta"}
+SINONIMOS = {"sigue": "seguir", "follow": "seguir", "observa": "observar", "mirar": "observar",
+             "centrar": "observar", "centra": "observar", "parar": "stop", "para": "stop",
+             "quieto": "stop", "detener": "stop", "exit": "salir", "quit": "salir", "distancia": "dist",
+             "camara": "cam", "tilt": "cam", "caida": "alerta"}
 candado_ordenes = threading.Lock()
 ordenes = {"modo": ORDEN_INICIAL, "dist": DIST_OBJETIVO_M, "cam": None}   # cam: None = sigue a la persona
 seguimiento = {"orden": ORDEN_INICIAL, "modo": "arrancando", "error_deg": None, "distancia_m": None,
@@ -768,7 +800,7 @@ def ejecutar(linea):
     if cmd == "salir":
         os.kill(os.getpid(), signal.SIGINT)            # como Ctrl+C: para las ruedas y cierra el programa
         return "SALIR: paro las ruedas y cierro el programa"
-    if cmd not in ("seguir", "centrar", "parar", "dist"):
+    if cmd not in ("seguir", "observar", "stop", "dist"):
         return AYUDA
     dist = None
     if len(partes) > 1 and cmd in ("seguir", "dist"):
@@ -791,7 +823,8 @@ def ejecutar(linea):
             nadie = seguimiento["error_deg"] is None
         return (f"SEGUIR: me acerco hasta {d:.2f} m"
                 + ("  (ahora no veo a nadie: sigo a la primera persona que aparezca)" if nadie else ""))
-    return {"centrar": "CENTRAR: solo giro, no avanzo", "parar": "PARAR: ruedas y camara quietas"}[cmd]
+    return {"observar": "OBSERVAR: giro y muevo la cabeza para no perderla; no avanzo",
+            "stop": "STOP: motores desactivados (ruedas sin par, cabeza quieta). Camara, lidar y aviso de caida siguen"}[cmd]
 
 
 def leer_terminal():
@@ -843,7 +876,7 @@ def controlar(ruedas, camara):
             _controlar(ruedas, camara)
         except Exception:
             traceback.print_exc()
-            ruedas.parar()
+            ruedas.desactivar()
             with candado:
                 seguimiento.update(modo="ERROR", texto="ERROR en el control: ruedas paradas (mira la terminal)")
             print("ERROR en el control: ruedas paradas. Vuelvo a empezar en 1 s")
@@ -864,6 +897,7 @@ def _controlar(ruedas, camara):
     giro = avance = 0
     caja_seguida = None
     situacion = "esperando detecciones"
+    orden_previo = None
     ultimo_texto = None
     while True:
         time.sleep(0.02)
@@ -871,6 +905,12 @@ def _controlar(ruedas, camara):
             lista, imagen = cl.personas, cl.ultima_imagen
         with candado_ordenes:
             orden, dist_obj, cam_fija = ordenes["modo"], ordenes["dist"], ordenes["cam"]
+        if orden != orden_previo:                    # stop <-> observar/seguir: par de las ruedas
+            if orden == "stop":
+                ruedas.desactivar()
+            else:
+                ruedas.activar()
+            orden_previo = orden
         ahora = time.monotonic()
         nueva = lista is not ultima_lista
         if nueva:
@@ -948,7 +988,7 @@ def _controlar(ruedas, camara):
             if p is not None:
                 x1, y1, x2, y2 = p["caja"]
                 error_v = angulo_vertical(y1 + TILT_OBJETIVO_Y * (y2 - y1), ancho, imagen.shape[0])
-                if cam_fija is None and orden != "parar" and abs(error_v) > TILT_ZONA_MUERTA_DEG:
+                if cam_fija is None and orden != "stop" and abs(error_v) > TILT_ZONA_MUERTA_DEG:
                     camara.mover(camara.angulo + TILT_GANANCIA * error_v)
             else:
                 error_v = None
@@ -961,20 +1001,20 @@ def _controlar(ruedas, camara):
 
         if cam_fija is not None:
             camara.mover(cam_fija)                    # "cam 10": fija (solo escribe si cambia)
-        elif orden != "parar" and TILT_VOLVER_S > 0 and ahora - ultima_vista > TILT_VOLVER_S:
+        elif orden != "stop" and TILT_VOLVER_S > 0 and ahora - ultima_vista > TILT_VOLVER_S:
             camara.mover(0.0)                         # sin persona un rato -> camara al centro
 
         caidas.tick(ahora)                            # posible_caida -> caida (alerta) al pasar T_CAIDA_S
         if orden != "seguir" or caidas.bloquea_avance():
-            avance = 0                                # "centrar", "parar" y una caida cortan el avance
-        if orden == "parar":
+            avance = 0                                # "observar", "stop" y una caida cortan el avance
+        if orden == "stop":
             giro = 0
         dando_pastilla = ocupado.is_set()
         if dando_pastilla:
             giro = avance = 0                         # soltando una pastilla: ruedas quietas
             situacion_texto = "soltando pastilla: ruedas quietas"
         else:
-            situacion_texto = situacion
+            situacion_texto = ("ve a la persona" if error is not None else "sin persona") + ", motores desactivados" if orden == "stop" else situacion
         g = -giro if INVERTIR_GIRO else giro
         v = -avance if INVERTIR_AVANCE else avance
         ruedas.mover(v - g, v + g)                    # g > 0 -> a la izquierda; v > 0 -> adelante
@@ -990,7 +1030,7 @@ def _controlar(ruedas, camara):
         texto += f"  |  error {error:+.1f} deg" if error is not None else "  |  error -"
         texto += f"  |  {dist:.2f} m" if dist is not None else "  |  sin distancia"
         texto += f"  |  ruedas izq {izq:+d} der {der:+d}"
-        modo_cam = "fija" if cam_fija is not None else "auto"
+        modo_cam = "fija" if cam_fija is not None else ("quieta" if orden == "stop" else "auto")
         if ruedas.bus and not camara.activa:
             modo_cam = "quieta"
         texto += f"  |  camara {camara.angulo:+.1f} deg ({modo_cam})"
@@ -1183,9 +1223,8 @@ def salir(*_):
 
 if __name__ == "__main__":
     ruedas = Ruedas(PUERTO_BUS, not SIM)
-    ruedas.parar()
-    camara_motor = Camara(ruedas)
-    camara_motor.mover(0.0)                       # al centro, despacio (TILT_VELOCIDAD)
+    ruedas.desactivar()                           # arranca en stop: ruedas paradas y sin par
+    camara_motor = Camara(ruedas)                 # la cabeza se queda donde esta hasta observar/seguir
     cola = Cola()
     signal.signal(signal.SIGTERM, salir)
     if hasattr(signal, "SIGHUP"):
