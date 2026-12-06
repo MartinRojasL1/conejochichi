@@ -63,6 +63,14 @@ DESFASE_DEG = 0.0           # 0: el 0 de los angulos es la camara (LIDAR_GIRO_DE
 CAM_X_M = 0.055             # camara por delante del centro de la lidar (m, hacia donde mira). 6/12, calibre
 CAM_Y_M = 0.032             # camara a la izquierda del centro de la lidar (m, + = izquierda). 6/12: ojo
                             #   izquierdo del conejo, 31,6 mm del centro de la cara (calibre)
+# Ventana del ojo (6/12): la camara va detras del agujero del ojo y ve la carcasa roja alrededor.
+VENTANA = "auto"            # "auto": al arrancar busca el circulo claro del ojo y usa solo eso.
+                            #   None: imagen entera (con la camara pegada al agujero ya no hace falta).
+                            #   Fija: (cx, cy, r) en fraccion del ancho, alto y alto (la imprime "auto")
+VENTANA_MARGEN = 0.80       # usa el 80 % del radio: el borde del agujero sale borroso y con brillo rosa
+MEJORAR_IMAGEN = True       # dentro de la ventana: balance de blancos (quita el rojo) + contraste local
+EXPOSICION = None           # None = automatica. Si el centro sale quemado (blanco): un numero, p. ej. 150
+                            #   (rango segun la camara: v4l2-ctl -d /dev/video0 --list-ctrls)
 CONFIANZA_MIN = 0.5         # 0..1: por debajo no cuenta como persona
 PERIODO_DETECCION = 0.3     # segundos entre analisis (~3 por segundo)
 CLASE_PERSONA = 15          # en MobileNet-SSD, la clase 15 es "person"
@@ -197,6 +205,9 @@ if cam is not None:
     cam.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
     cam.set(cv2.CAP_PROP_FPS, FPS)
     print(f"Resolucion de la camara: {int(cam.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cam.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
+    if EXPOSICION is not None:
+        cam.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)      # 1 = manual en V4L2
+        cam.set(cv2.CAP_PROP_EXPOSURE, EXPOSICION)
 
 candado = threading.Lock()
 ultima_imagen = None
@@ -214,6 +225,120 @@ def angulo_de_pixel(u, ancho):
 
 BORDE_IZQ_DEG = angulo_de_pixel(0.0, 1.0)     # angulos de los bordes de la imagen (sin desfase)
 BORDE_DER_DEG = angulo_de_pixel(1.0, 1.0)
+CY_REL = 0.5                # centro optico vertical / alto (cambia al recortar la ventana del ojo)
+
+
+# ---- Ventana del ojo: recortar al circulo claro --------------------------------------------
+recorte = None              # (x0, y0, lado, mascara) si se recorta; None = imagen entera
+_clahe = cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8))
+
+
+def buscar_ventana(imagen):
+    """El agujero del ojo dentro de la carcasa roja -> (cx, cy, r) en pixeles, o None si no lo ve claro.
+    Lo que se ve por el agujero no es rojizo; la carcasa roja y el brillo rosa que la rodea, si
+    (rojo claramente por encima del verde y del azul)."""
+    imagen = cv2.GaussianBlur(imagen, (0, 0), 3)
+    b, g, r_ = (c.astype(np.int16) for c in cv2.split(imagen))
+    rojizo = r_ - np.maximum(g, b)
+    brillo = np.maximum(np.maximum(r_, g), b)
+    m = ((rojizo < 20) & (brillo > 60)).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+    contornos, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contornos:
+        return None
+    c = max(contornos, key=cv2.contourArea)
+    (cx, cy), r = cv2.minEnclosingCircle(c)
+    alto = imagen.shape[0]
+    redondez = cv2.contourArea(c) / (math.pi * r * r)
+    if not 0.08 * alto < r < 0.75 * alto or redondez < 0.55:
+        return None
+    return cx, cy, r
+
+
+def preparar_recorte(cx, cy, r, ancho, alto):
+    """Recorta a un cuadrado alrededor del circulo y recalcula la lente para la imagen recortada:
+    el mismo foco en pixeles, pero relativo al nuevo ancho (asi los angulos siguen siendo correctos)."""
+    global recorte, F_REL, CX_REL, CY_REL, BORDE_IZQ_DEG, BORDE_DER_DEG
+    r *= VENTANA_MARGEN
+    lado = int(min(2 * r, ancho, alto))
+    x0 = int(max(0, min(ancho - lado, round(cx - lado / 2))))
+    y0 = int(max(0, min(alto - lado, round(cy - lado / 2))))
+    mascara = np.zeros((lado, lado), np.uint8)
+    cv2.circle(mascara, (int(cx - x0), int(cy - y0)), int(r), 255, -1)
+    f_px, cx_px = F_REL * ancho, CX_REL * ancho - x0
+    F_REL, CX_REL, CY_REL = f_px / lado, cx_px / lado, (alto / 2 - y0) / lado
+    BORDE_IZQ_DEG, BORDE_DER_DEG = angulo_de_pixel(0.0, 1.0), angulo_de_pixel(1.0, 1.0)
+    recorte = (x0, y0, lado, mascara)
+    print(f"[ventana] ojo en x={cx:.0f} y={cy:.0f} r={r:.0f} px -> recorte {lado}x{lado}; campo de vision "
+          f"{BORDE_IZQ_DEG - BORDE_DER_DEG:.0f} deg. Para fijarla: VENTANA = "
+          f"({cx / ancho:.3f}, {cy / alto:.3f}, {r / VENTANA_MARGEN / alto:.3f})")
+
+
+def mejorar(imagen, mascara):
+    """Balance de blancos (gris medio dentro del circulo) + contraste local; fuera del circulo, negro."""
+    medias = cv2.mean(imagen, mask=mascara)[:3]
+    gris = sum(medias) / 3
+    ganancia = [min(1.4, max(0.7, gris / max(m, 1))) for m in medias]   # suave: no inventar colores
+    imagen = cv2.convertScaleAbs(imagen.astype(np.float32) * np.array(ganancia, np.float32))
+    lab = cv2.cvtColor(imagen, cv2.COLOR_BGR2LAB)
+    lab[:, :, 0] = _clahe.apply(lab[:, :, 0])
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def aplicar_ventana(imagen):
+    """La imagen tal como la usan todos: recortada al ojo (si hay ventana) y mejorada."""
+    if recorte is None:
+        return imagen
+    x0, y0, lado, mascara = recorte
+    trozo = imagen[y0:y0 + lado, x0:x0 + lado]
+    if MEJORAR_IMAGEN:
+        trozo = mejorar(trozo, mascara)
+    return cv2.bitwise_and(trozo, trozo, mask=mascara)
+
+
+def iniciar_ventana(leer, intentos=12):
+    """Al arrancar: busca el ojo en varias imagenes y se queda con la mediana (si lo ve en la mayoria)."""
+    if VENTANA is None:
+        return
+    imagen = None
+    if VENTANA != "auto":
+        for _ in range(intentos):
+            ok, imagen = leer()
+            if ok:
+                break
+        if imagen is not None:
+            alto, ancho = imagen.shape[:2]
+            cx, cy, r = VENTANA
+            preparar_recorte(cx * ancho, cy * alto, r * alto, ancho, alto)
+        return
+    vistos = []
+    for i in range(intentos):
+        ok, imagen = leer()
+        if ok and i >= 2:                       # las primeras salen oscuras mientras ajusta la exposicion
+            v = buscar_ventana(imagen)
+            if v:
+                vistos.append(v)
+    if imagen is None or len(vistos) < (intentos - 2) // 2:
+        print("[ventana] no encuentro el agujero del ojo: uso la imagen entera")
+        return
+    cx, cy, r = (float(np.median([v[k] for v in vistos])) for k in range(3))
+    alto, ancho = imagen.shape[:2]
+    preparar_recorte(cx, cy, r, ancho, alto)
+
+
+def leer_camara():
+    """Como cam.read(), pero recortada al ojo y mejorada. Todos los scripts leen la camara con esto."""
+    if cam is None:
+        return False, None
+    ok, imagen = cam.read()
+    if not ok:
+        return False, None
+    return True, aplicar_ventana(imagen)
+
+
+if cam is not None:                 # sin camara no hay ojo que buscar (el modo lidar funciona igual)
+    iniciar_ventana(cam.read)
 
 
 def desde_camara(angulo_lidar, dist):
@@ -279,7 +404,7 @@ def capturar():
             ultima_foto = cv2.imencode(".jpg", gris)[1].tobytes()
         return
     while True:
-        ok, imagen = cam.read()
+        ok, imagen = leer_camara()
         if not ok:
             time.sleep(0.1)
             continue

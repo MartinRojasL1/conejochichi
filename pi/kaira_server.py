@@ -329,7 +329,8 @@ def angulo_vertical(v, ancho, alto):
     """Fila de la imagen -> angulo vertical visto desde la camara (deg, + = por encima del centro).
     Pixeles cuadrados: la misma focal que en horizontal (F_REL de camara_lidar, modelo pinhole)."""
     f = cl.F_REL * ancho
-    return math.degrees(math.atan((alto / 2 - v) / f))
+    cy = getattr(cl, "CY_REL", 0.5) * alto      # con la ventana del ojo el centro no es la mitad
+    return math.degrees(math.atan((cy - v) / f))
 
 
 class Cola:
@@ -1145,7 +1146,7 @@ def capturar_app():
         imagen_gris()
         return
     while True:
-        ok, imagen = cl.cam.read()
+        ok, imagen = cl.leer_camara()          # recortada al ojo y mejorada (VENTANA en camara_lidar)
         if not ok:
             time.sleep(0.1)
             continue
