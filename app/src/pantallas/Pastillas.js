@@ -11,8 +11,8 @@ function nombreDelDia(fecha) {
   const hoy = new Date();
   const ayer = new Date(hoy.getTime() - 864e5);
   const iso = (d) => d.toISOString().slice(0, 10);
-  if (fecha === iso(hoy)) return "Hoy";
-  if (fecha === iso(ayer)) return "Ayer";
+  if (fecha === iso(hoy)) return "Today";
+  if (fecha === iso(ayer)) return "Yesterday";
   const [, mes, dia] = fecha.split("-");
   return `${Number(dia)}/${Number(mes)}`;
 }
@@ -72,12 +72,12 @@ export default function Pastillas({ ip }) {
       contentContainerStyle={estilos.contenido}
       refreshControl={<RefreshControl refreshing={cargando} onRefresh={cargar} />}
     >
-      <Text style={estilos.titulo}>Pastillas</Text>
-      <Text style={estilos.subtitulo}>🔔 Kaira te avisa 1 minuto antes de cada toma.</Text>
+      <Text style={estilos.titulo}>Pills</Text>
+      <Text style={estilos.subtitulo}>🔔 Kaira reminds you 1 minute before each dose.</Text>
       {error ? <Text style={estilos.error}>{error}</Text> : null}
 
-      <Tarjeta titulo="TOMAS DE CADA DÍA">
-        {tomas.length === 0 ? <Text style={estilos.vacio}>Aún no hay tomas</Text> : null}
+      <Tarjeta titulo="DAILY DOSES">
+        {tomas.length === 0 ? <Text style={estilos.vacio}>No doses yet</Text> : null}
         {tomas.map((toma, i) => (
           <Pressable
             key={toma.id}
@@ -101,11 +101,11 @@ export default function Pastillas({ ip }) {
             />
           </Pressable>
         ))}
-        <Boton texto="+ Añadir toma" tipo="secundario" onPress={() => setEditando({})} estilo={{ marginTop: 12 }} />
+        <Boton texto="+ Add dose" tipo="secundario" onPress={() => setEditando({})} estilo={{ marginTop: 12 }} />
       </Tarjeta>
 
-      <Tarjeta titulo="HISTORIAL">
-        {historial.length === 0 ? <Text style={estilos.vacio}>Todavía no ha dado ninguna pastilla</Text> : null}
+      <Tarjeta titulo="HISTORY">
+        {historial.length === 0 ? <Text style={estilos.vacio}>She hasn't given any pills yet</Text> : null}
         {historial.slice(0, 20).map((h, i) => (
           <View key={`${h.fecha}-${h.hora}-${i}`} style={[estilos.registro, i > 0 && estilos.separador]}>
             <Text style={estilos.check}>✓</Text>
@@ -115,7 +115,7 @@ export default function Pastillas({ ip }) {
                 {h.dosis ? ` · ${h.dosis}` : ""}
               </Text>
               <Text style={estilos.registroCuando}>
-                {nombreDelDia(h.fecha)} a las {h.hora} · {h.origen === "horario" ? "a su hora" : "desde la app"}
+                {nombreDelDia(h.fecha)} at {h.hora} · {h.origen === "horario" ? "on schedule" : "from the app"}
               </Text>
             </View>
           </View>

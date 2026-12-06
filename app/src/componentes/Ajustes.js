@@ -15,9 +15,9 @@ export default function Ajustes({ visible, ip, conectada, onConectar, onCerrar }
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onCerrar}>
       <KeyboardAvoidingView style={estilos.pantalla} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Text style={estilos.titulo}>Ajustes</Text>
+        <Text style={estilos.titulo}>Settings</Text>
 
-        <Text style={estilos.etiqueta}>Dirección de Kaira (IP)</Text>
+        <Text style={estilos.etiqueta}>Kaira's address (IP)</Text>
         <TextInput
           style={estilos.campo}
           value={ipEscrita}
@@ -27,18 +27,18 @@ export default function Ajustes({ visible, ip, conectada, onConectar, onCerrar }
           autoCorrect={false}
           placeholder="10.172.209.241"
         />
-        <Text style={estilos.ayuda}>En la Raspberry Pi: escribe <Text style={estilos.codigo}>hostname -I</Text> y copia el primer número.</Text>
+        <Text style={estilos.ayuda}>On the Raspberry Pi, type <Text style={estilos.codigo}>hostname -I</Text> and copy the first number.</Text>
 
         <View style={[estilos.estado, { backgroundColor: api.esDemo() ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
           <View style={[estilos.punto, { backgroundColor: api.esDemo() ? color.aviso : conectada ? color.ok : color.acento }]} />
           <Text style={estilos.estadoTexto}>
-            {api.esDemo() ? "Modo demo: Kaira simulada" : conectada ? "Conectada a Kaira" : "Sin conexión con Kaira"}
+            {api.esDemo() ? "Demo mode: simulated Kaira" : conectada ? "Connected to Kaira" : "Not connected to Kaira"}
           </Text>
         </View>
 
-        <Boton texto="Conectar" onPress={() => onConectar(ipEscrita)} />
-        <Boton texto="Probar sin la Pi (modo demo)" icono="🧪" tipo="suave" onPress={() => onConectar(api.DEMO)} estilo={{ marginTop: 10 }} />
-        <Boton texto="Cerrar" tipo="secundario" onPress={onCerrar} estilo={{ marginTop: 10 }} />
+        <Boton texto="Connect" onPress={() => onConectar(ipEscrita)} />
+        <Boton texto="Try without the Pi (demo mode)" icono="🧪" tipo="suave" onPress={() => onConectar(api.DEMO)} estilo={{ marginTop: 10 }} />
+        <Boton texto="Close" tipo="secundario" onPress={onCerrar} estilo={{ marginTop: 10 }} />
       </KeyboardAvoidingView>
     </Modal>
   );

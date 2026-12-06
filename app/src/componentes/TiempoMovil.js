@@ -27,21 +27,21 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite, onSimularI
 
   let titulo, texto;
   if (!movil) {
-    titulo = "Kaira aún no vigila Instagram";
-    texto = "Falta en la Pi y el Atajo del iPhone (ver Notion).";
+    titulo = "Kaira isn't watching Instagram yet";
+    texto = "Needs the Pi and the iPhone Shortcut (see Notion).";
   } else if (!fuera) {
-    titulo = "Instagram está cerrada";
-    texto = "Kaira está tranquila.";
+    titulo = "Instagram is closed";
+    texto = "Kaira is relaxed.";
   } else if (fraccion >= 1) {
-    titulo = "¡Kaira ha hecho pipí! 💦";
-    texto = "Cierra Instagram para que se calme.";
+    titulo = "Kaira peed! 💦";
+    texto = "Close Instagram to calm her down.";
   } else {
-    titulo = `${mmss(usado)} en Instagram`;
-    texto = avisando ? `¡Cuidado! En ${mmss(queda)} Kaira hace pipí` : `Si sigues ${mmss(queda)} más, Kaira hace pipí`;
+    titulo = `${mmss(usado)} on Instagram`;
+    texto = avisando ? `Careful! Kaira pees in ${mmss(queda)}` : `${mmss(queda)} more and Kaira pees`;
   }
 
   return (
-    <Tarjeta titulo="TIEMPO EN INSTAGRAM">
+    <Tarjeta titulo="TIME ON INSTAGRAM">
       <Text style={estilos.titulo}>{titulo}</Text>
       <Text style={[estilos.texto, fuera && avisando && { color: tono, fontWeight: "600" }]}>{texto}</Text>
 
@@ -51,7 +51,7 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite, onSimularI
         </View>
       ) : null}
 
-      <Text style={estilos.etiqueta}>Kaira hace pipí después de</Text>
+      <Text style={estilos.etiqueta}>Kaira pees after</Text>
       <View style={estilos.chips}>
         {LIMITES.map((l) => {
           const activo = l.s === limite;
@@ -68,11 +68,11 @@ export default function TiempoMovil({ movil, limite, onCambiarLimite, onSimularI
           );
         })}
       </View>
-      <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes de que haga pipí (con 30 s, a los 15 s).</Text>
+      <Text style={estilos.nota}>🔔 I'll warn you 1 minute before she pees (at 15 s with the 30 s limit).</Text>
 
       {onSimularInstagram ? (
         <Boton
-          texto={fuera ? "Simular: cerrar Instagram" : "Simular: abrir Instagram"}
+          texto={fuera ? "Simulate: close Instagram" : "Simulate: open Instagram"}
           icono="📱"
           tipo="secundario"
           onPress={() => onSimularInstagram(!fuera)}

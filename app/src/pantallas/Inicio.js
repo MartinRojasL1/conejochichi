@@ -11,15 +11,15 @@ import { color, sombra } from "../tema";
 
 // Cómo se ve Kaira en cada estado que manda la Pi
 const ESTADOS = {
-  ESPERANDO: { cara: "dormida", deco: "z z", texto: "Echando una siesta" },
-  SIGUIENDO: { cara: "atenta", deco: null, texto: "Siguiéndote", botar: true },
-  CERCA: { cara: "feliz", deco: "♥", texto: "A tu lado" },
-  PASTILLA: { cara: "guino", deco: "💊", texto: "Dándote tu pastilla" },
-  BAILANDO: { cara: "feliz", deco: "♪ ♫", texto: "¡Bailando!", botar: true },
-  AVISO: { cara: "enfadada", deco: "!", texto: "Suelta el móvil…" },
-  PIPI: { cara: "enfadada", deco: "💦", texto: "¡Ha hecho pipí!" },
+  ESPERANDO: { cara: "dormida", deco: "z z", texto: "Taking a nap" },
+  SIGUIENDO: { cara: "atenta", deco: null, texto: "Following you", botar: true },
+  CERCA: { cara: "feliz", deco: "♥", texto: "Right next to you" },
+  PASTILLA: { cara: "guino", deco: "💊", texto: "Giving you your pill" },
+  BAILANDO: { cara: "feliz", deco: "♪ ♫", texto: "Dancing!", botar: true },
+  AVISO: { cara: "enfadada", deco: "!", texto: "Put the phone down…" },
+  PIPI: { cara: "enfadada", deco: "💦", texto: "She peed!" },
 };
-const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira no responde" };
+const SIN_CONEXION = { cara: "apagada", deco: null, texto: "Kaira isn't answering" };
 
 export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularInstagram, onAccion, onAbrirAjustes }) {
   const [mensaje, setMensaje] = useState("");
@@ -50,9 +50,9 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
         <View style={estilos.cabeceraDerecha}>
           <View style={[estilos.chipEstado, { backgroundColor: demo ? color.avisoSuave : conectada ? color.okSuave : color.acentoSuave }]}>
             <View style={[estilos.punto, { backgroundColor: demo ? color.aviso : conectada ? color.ok : color.acento }]} />
-            <Text style={estilos.chipTexto}>{demo ? "Modo demo" : conectada ? "Conectada" : "Sin conexión"}</Text>
+            <Text style={estilos.chipTexto}>{demo ? "Demo mode" : conectada ? "Connected" : "Offline"}</Text>
           </View>
-          <Pressable onPress={onAbrirAjustes} style={estilos.botonAjustes} accessibilityLabel="Ajustes" accessibilityRole="button">
+          <Pressable onPress={onAbrirAjustes} style={estilos.botonAjustes} accessibilityLabel="Settings" accessibilityRole="button">
             <IconoAjustes tam={18} colorIcono={color.suave} />
           </Pressable>
         </View>
@@ -64,29 +64,29 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
         <Text style={estilos.estadoTexto}>{info.texto}</Text>
         <Text style={estilos.estadoSub}>
           {conectada
-            ? `${estado.persona ? "Te está viendo" : "No ve a nadie"} · ${estado.hora}`
-            : "¿Está encendida y en la misma Wi-Fi?"}
+            ? `${estado.persona ? "She can see you" : "Nobody in sight"} · ${estado.hora}`
+            : "Is she on and on the same Wi-Fi?"}
         </Text>
         {!conectada ? (
           <Text style={estilos.enlace} onPress={onAbrirAjustes}>
-            Cambiar la dirección de Kaira
+            Change Kaira's address
           </Text>
         ) : null}
       </Tarjeta>
 
       <View style={estilos.acciones}>
         <Boton
-          texto="Pastilla ahora"
+          texto="Pill now"
           icono="💊"
-          onPress={() => enviar("pastilla", () => api.darPastilla(), "¡Ahí va tu pastilla!")}
+          onPress={() => enviar("pastilla", () => api.darPastilla(), "Here comes your pill!")}
           cargando={enviando === "pastilla"}
           estilo={{ flex: 1 }}
         />
         <Boton
-          texto="¡Baila!"
+          texto="Dance!"
           icono="💃"
           tipo="suave"
-          onPress={() => enviar("bailar", api.bailar, "¡Kaira está bailando!")}
+          onPress={() => enviar("bailar", api.bailar, "Kaira is dancing!")}
           cargando={enviando === "bailar"}
           estilo={{ flex: 1 }}
         />
@@ -94,7 +94,7 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
       <Text style={estilos.mensaje}>{mensaje}</Text>
 
       {conectada && estado.proxima ? (
-        <Tarjeta titulo="PRÓXIMA PASTILLA">
+        <Tarjeta titulo="NEXT PILL">
           <View style={estilos.proximaFila}>
             <Text style={estilos.proximaHora}>{estado.proxima.hora}</Text>
             <View style={{ flex: 1 }}>
@@ -102,7 +102,7 @@ export default function Inicio({ ip, estado, limite, onCambiarLimite, onSimularI
               {estado.proxima.dosis ? <Text style={estilos.proximaDosis}>{estado.proxima.dosis}</Text> : null}
             </View>
           </View>
-          <Text style={estilos.nota}>🔔 Te aviso 1 minuto antes.</Text>
+          <Text style={estilos.nota}>🔔 I'll remind you 1 minute before.</Text>
         </Tarjeta>
       ) : null}
 

@@ -42,12 +42,12 @@ export async function programarTomas(tomas) {
     const que = `${toma.nombre}${toma.dosis ? " · " + toma.dosis : ""}`;
     await Notifications.scheduleNotificationAsync({
       identifier: `toma-${toma.id}-antes`,
-      content: { title: "⏰ En 1 minuto te toca tu pastilla", body: `${que}. Kaira ya la está preparando.`, sound: true },
+      content: { title: "⏰ Pill time in 1 minute", body: `${que}. Kaira is getting it ready.`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, ...unMinutoAntes(toma.hora) },
     });
     await Notifications.scheduleNotificationAsync({
       identifier: `toma-${toma.id}`,
-      content: { title: "💊 Hora de tu pastilla", body: `${que}. Kaira te la está dando.`, sound: true },
+      content: { title: "💊 Time for your pill", body: `${que}. Kaira is giving it to you.`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
     });
   }
@@ -73,20 +73,20 @@ export async function vigilarPipi(movil) {
 
   // Aviso 1 minuto antes; con límites cortos (demo de 30 s) avisa a mitad de tiempo
   const antes = Math.min(60, Math.round(movil.limite / 2));
-  const queda = antes >= 60 ? "1 minuto" : `${antes} segundos`;
+  const queda = antes >= 60 ? "1 minute" : `${antes} seconds`;
   const hastaAviso = movil.limite - antes - movil.segundos;
   const hastaPipi = movil.limite - movil.segundos;
   if (hastaAviso > 0) {
     await Notifications.scheduleNotificationAsync({
       identifier: "pipi-aviso",
-      content: { title: "⚠️ ¡Voy a hacer pipí!", body: `Llevas mucho rato en Instagram. Ciérrala: te queda ${queda}. — Kaira 🐰`, sound: true },
+      content: { title: "⚠️ I'm going to pee!", body: `You've been on Instagram too long. Close it: ${queda} left. — Kaira 🐰`, sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(hastaAviso) },
     });
   }
   if (hastaPipi > 0) {
     await Notifications.scheduleNotificationAsync({
       identifier: "pipi-ya",
-      content: { title: "💦 Kaira ha hecho pipí", body: "Te avisó… Cierra Instagram para que se calme.", sound: true },
+      content: { title: "💦 Kaira peed", body: "She warned you… Close Instagram to calm her down.", sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(hastaPipi) },
     });
   }

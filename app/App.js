@@ -11,7 +11,7 @@ import { color } from "./src/tema";
 
 const PESTANAS = [
   { id: "inicio", Icono: IconoConejo, texto: "Kaira" },
-  { id: "pastillas", Icono: IconoPastilla, texto: "Pastillas" },
+  { id: "pastillas", Icono: IconoPastilla, texto: "Pills" },
 ];
 
 export default function App() {

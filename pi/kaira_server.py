@@ -158,16 +158,16 @@ historial = leer_json(ARCHIVO_HISTORIAL, [])
 def validar_tomas(lista):
     """Comprueba lo que manda la app. Lanza ValueError con un mensaje claro si algo está mal."""
     if not isinstance(lista, list) or len(lista) > 10:
-        raise ValueError("Hasta 10 tomas")
+        raise ValueError("Up to 10 doses")
     limpias = []
     for t in lista:
         nombre = str(t.get("nombre", "")).strip()[:40]
         dosis = str(t.get("dosis", "")).strip()[:40]
         h, m = (int(x) for x in str(t.get("hora", "")).split(":"))
         if not nombre:
-            raise ValueError("Cada toma necesita un nombre")
+            raise ValueError("Every dose needs a name")
         if not (0 <= h < 24 and 0 <= m < 60):
-            raise ValueError(f"Hora no valida en {nombre}")
+            raise ValueError(f"Invalid time for {nombre}")
         limpias.append({"id": str(t.get("id") or uuid.uuid4().hex[:8]), "nombre": nombre,
                         "dosis": dosis, "hora": f"{h:02d}:{m:02d}", "activa": bool(t.get("activa", True))})
     return limpias
@@ -262,7 +262,7 @@ def vigilar_movil():
         elif forzado != avisado:
             avisado = forzado
             print(f"[movil] {forzado} ({segundos}/{limite} s)")
-            avisar("¡Voy a hacer pipí en un momento!" if forzado == "AVISO" else "¡Kaira está haciendo pipí! Deja Instagram.")
+            avisar("I'm going to pee in a moment! Close Instagram." if forzado == "AVISO" else "Kaira is peeing! Put Instagram away.")
         time.sleep(1)
 
 
@@ -436,7 +436,7 @@ class Api(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
         else:
-            self.responder(404, {"error": "no existe"})
+            self.responder(404, {"error": "not found"})
 
     def do_POST(self):
         global tomas
@@ -452,7 +452,7 @@ class Api(BaseHTTPRequestHandler):
                 pedido = self.leer_cuerpo()
                 toma = next((t for t in tomas if t["id"] == pedido.get("id")), None)
                 if ocupado.is_set():
-                    self.responder(409, {"error": "Kaira ya esta dando una pastilla"})
+                    self.responder(409, {"error": "Kaira is already giving a pill"})
                     return
                 threading.Thread(target=dar_pastilla, args=(toma, "app"), daemon=True).start()
                 self.responder(200, {"ok": True})
@@ -474,9 +474,9 @@ class Api(BaseHTTPRequestHandler):
                 print(f"[movil] limite {limite} s")
                 self.responder(200, {"limite": limite})
             else:
-                self.responder(404, {"error": "no existe"})
+                self.responder(404, {"error": "not found"})
         except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as e:
-            self.responder(400, {"error": str(e) or "Datos no validos"})
+            self.responder(400, {"error": str(e) or "Invalid data"})
 
 
 if __name__ == "__main__":

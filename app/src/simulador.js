@@ -2,8 +2,8 @@
 // Hace lo mismo que kaira_server.py pero dentro del móvil.
 
 let tomas = [
-  { id: "demo-1", nombre: "Ibuprofeno", dosis: "400 mg", hora: "08:30", activa: true },
-  { id: "demo-2", nombre: "Vitamina D", dosis: "1 pastilla", hora: "20:00", activa: true },
+  { id: "demo-1", nombre: "Ibuprofen", dosis: "400 mg", hora: "08:30", activa: true },
+  { id: "demo-2", nombre: "Vitamin D", dosis: "1 pill", hora: "20:00", activa: true },
 ];
 let historial = [];
 let estadoTemporal = null; // { estado, hasta } para PASTILLA y BAILANDO
@@ -61,7 +61,7 @@ export async function darPastilla(id) {
   const t = tomas.find((x) => x.id === id);
   const d = new Date();
   historial = [
-    { fecha: d.toISOString().slice(0, 10), hora: hhmm(d), nombre: t?.nombre ?? "Pastilla", dosis: t?.dosis ?? "", origen: "app" },
+    { fecha: d.toISOString().slice(0, 10), hora: hhmm(d), nombre: t?.nombre ?? "Pill", dosis: t?.dosis ?? "", origen: "app" },
     ...historial,
   ];
   estadoTemporal = { estado: "PASTILLA", hasta: Date.now() + 3000 };

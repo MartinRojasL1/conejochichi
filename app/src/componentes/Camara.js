@@ -16,12 +16,12 @@ export default function Camara({ ip, conectada }) {
   const enVivo = (
     <View style={[estilos.etiqueta, { backgroundColor: disponible ? color.acento : color.apagado }]}>
       {disponible ? <View style={estilos.puntoVivo} /> : null}
-      <Text style={estilos.etiquetaTexto}>{disponible ? "EN VIVO" : "SIN SEÑAL"}</Text>
+      <Text style={estilos.etiquetaTexto}>{disponible ? "LIVE" : "NO SIGNAL"}</Text>
     </View>
   );
 
   return (
-    <Tarjeta titulo="LO QUE VE KAIRA" derecha={enVivo} sinRelleno>
+    <Tarjeta titulo="WHAT KAIRA SEES" derecha={enVivo} sinRelleno>
       {disponible ? (
         Platform.OS === "web" ? (
           // En el navegador (vista previa) el vídeo MJPEG va en una imagen normal
@@ -48,13 +48,13 @@ export default function Camara({ ip, conectada }) {
             <View style={estilos.lente} />
             <View style={estilos.tachado} />
           </View>
-          <Text style={estilos.sinTitulo}>Cámara no disponible</Text>
+          <Text style={estilos.sinTitulo}>Camera not available</Text>
           <Text style={estilos.sinTexto}>
             {demo
-              ? "Modo demo: la cámara solo funciona con la Pi."
+              ? "Demo mode: the camera only works with the Pi."
               : conectada
-                ? "Kaira está encendida, pero su cámara no manda imagen."
-                : "Cuando Kaira se conecte, verás aquí lo que ve."}
+                ? "Kaira is on, but her camera isn't sending a picture."
+                : "When Kaira connects, you'll see what she sees here."}
           </Text>
         </View>
       )}
