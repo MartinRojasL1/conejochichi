@@ -63,3 +63,5 @@ Escanea el QR con Expo Go y pon la IP de la Pi en Ajustes (la rueda arriba a la 
 
 Avisos de la app (notificaciones locales): 1 minuto antes de cada toma y a la hora de la toma.
 La función de Instagram / pipí se quitó de la app (no hubo tiempo para el mecanismo del pipí).
+
+YouTube Link: https://youtube.com/shorts/JPaLxl7Zgg4?is=y15v2bS6rpMNNMpg
