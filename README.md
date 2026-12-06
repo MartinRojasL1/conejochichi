@@ -63,3 +63,5 @@ Scan the QR code with Expo Go and enter the Pi's IP address in Settings (the gea
 
 App reminders (local notifications): 1 minute before each dose and at the time of the dose.
 The Instagram / pee feature was removed from the app (there was no time to build the pee mechanism).
+
+YouTube Link: https://youtube.com/shorts/JPaLxl7Zgg4?is=y15v2bS6rpMNNMpg
