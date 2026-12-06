@@ -17,6 +17,7 @@ Comandos en la terminal mientras corre (escribir y pulsar Enter):
   dist 0.8      cambia la distancia sin cambiar de modo
   centrar       solo gira para mantenerla centrada (modo al arrancar)
   parar         ruedas quietas; el script sigue corriendo
+  salir         para las ruedas y cierra el programa (como Ctrl+C). Para pausar sin cerrar: parar
   ayuda         lista de comandos
 
 Como decide (angulos del contrato: 0 = delante, + = izquierda):
@@ -35,6 +36,7 @@ Primera prueba de "seguir": conejo levantado, persona centrada a ~2 m. Las dos r
   DELANTE y pararse al acercarte a 1 m. Si giran hacia atras: INVERTIR_AVANCE = True.
 """
 import json
+import os
 import signal
 import sys
 import threading
@@ -130,12 +132,24 @@ class Ruedas:
         self.mover(0, 0, forzar=True)
 
     def apagar(self):
-        """Para y bloquea cualquier orden posterior (al salir)."""
-        self.parar()
+        """Para las ruedas y bloquea cualquier orden posterior (al salir).
+        Primero bloquea y despues manda el 0: al reves, el control colaba otra velocidad justo despues
+        del 0 y las ruedas seguian girando hasta quitar la bateria (el STS3215 guarda la ultima velocidad).
+        Manda el 0 dos veces (por si se pierde un paquete) y quita el par de las ruedas."""
         with self.candado:
             self.apagadas = True
+            self.ultima = (0, 0)
             if self.bus:
-                self.bus.ser.close()
+                try:
+                    for _ in range(2):
+                        for sid in (WHEEL_LEFT, WHEEL_RIGHT):
+                            self.bus.set_speed(sid, 0)
+                    for sid in (WHEEL_LEFT, WHEEL_RIGHT):
+                        self.bus.torque(sid, False)      # sin par: la rueda queda suelta; al arrancar se activa
+                except Exception as e:
+                    print("AVISO: no pude parar las ruedas por el bus:", e)
+                finally:
+                    self.bus.ser.close()
 
 
 # ---- Ordenes desde la terminal -------------------------------------------------------------
@@ -145,8 +159,9 @@ AYUDA = (f"Comandos (escribe y pulsa Enter):\n"
          f"  dist 0.8      cambia la distancia sin cambiar de modo\n"
          f"  centrar       solo giro para mantenerla centrada\n"
          f"  parar         ruedas quietas\n"
+         f"  salir         para las ruedas y cierra el programa (como Ctrl+C)\n"
          f"  ayuda         esta lista")
-SINONIMOS = {"sigue": "seguir", "follow": "seguir", "centra": "centrar", "para": "parar", "stop": "parar",
+SINONIMOS = {"sigue": "seguir", "exit": "salir", "quit": "salir", "follow": "seguir", "centra": "centrar", "para": "parar", "stop": "parar",
              "quieto": "parar", "distancia": "dist"}
 candado_ordenes = threading.Lock()
 ordenes = {"modo": "centrar", "dist": DIST_OBJETIVO_M}
@@ -158,6 +173,9 @@ def ejecutar(linea):
     if not partes:
         return ""
     cmd = SINONIMOS.get(partes[0], partes[0])
+    if cmd == "salir":
+        os.kill(os.getpid(), signal.SIGINT)            # como Ctrl+C: para las ruedas y cierra el programa
+        return "SALIR: paro las ruedas y cierro el programa"
     if cmd not in ("seguir", "centrar", "parar", "dist"):
         return AYUDA
     dist = None
@@ -385,6 +403,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)   # un segundo Ctrl+C ya no corta la parada
         ruedas.apagar()
         cl.lidar.parar()
         print("Ruedas y lidar paradas. Adios")

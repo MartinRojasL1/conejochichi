@@ -17,16 +17,18 @@ Como junta los dos sensores:
     cerca de su ultima posicion durante MANTENER_S segundos. confianza y altura son las ultimas
     que vio la camara. Si en ese tiempo la camara no la vuelve a ver -> persona = false.
 
-Angulos (los del contrato): 0 = delante, positivo = izquierda (como omega).
-La lidar mide en sentido horario desde su triangulo (0 = delante), asi que angulo = -theta.
+Angulos (los del contrato): 0 = delante = hacia donde mira la camara, positivo = izquierda (como omega).
+La lidar mide en sentido horario desde su triangulo, asi que angulo = -theta + LIDAR_GIRO_DEG: el giro
+pasa la lidar a los ejes de la camara aunque este montada girada (todos los scripts usan ya ese angulo).
 
-Hay que MEDIR y poner abajo:
-  CAM_X_M, CAM_Y_M  donde esta la camara respecto al centro de la lidar (la camara va en un ojo y la
-                    lidar en el centro de la cabeza: hay desplazamiento lateral, se corrige el paralaje)
-  DESFASE_DEG       hacia donde mira la camara respecto al 0 de la lidar
-  F_REL, CX_REL     lente de la camara (focal y centro optico, relativos al ancho de la imagen)
-  La vista de la lidar ayuda a calibrar: muestra el objeto mas cercano delante y con que angulo
-  lo ve la camara ("desde la camara"). Centrado en la imagen -> ese angulo es DESFASE_DEG.
+Calibrar (cada vez que se mueva la camara o la lidar):
+  1. Medir con una regla CAM_X_M y CAM_Y_M: donde esta la camara respecto al centro de la lidar,
+     en los ejes de la camara (X = hacia donde mira, Y = a su izquierda). Corrige el paralaje.
+  2. python3 camara_lidar.py y abrir la web. Poner una botella a ~1,5 m justo sobre la linea amarilla
+     vertical del video (el centro optico), sin nada mas cerca delante. La vista de la lidar marca la
+     botella con un circulo amarillo y escribe "LIDAR_GIRO_DEG sugerido". Ponerlo abajo y repetir a
+     1 m y a 2,5 m: tiene que salir lo mismo (+-1 deg) y "desde la camara" ~0.
+  F_REL, CX_REL (lente) no cambian si no se cambia la camara ni su resolucion.
 
 Sin lidar conectada funciona igual, solo con la camara (la distancia sale como null).
 Necesita en la misma carpeta: MobileNetSSD_deploy.prototxt y MobileNetSSD_deploy.caffemodel
@@ -53,11 +55,12 @@ ANCHO_WEB = 1280            # ancho de la imagen que se manda al navegador (640 
 # Lente (medida 5/12 a 1920x1080 con dos botellas y un palo a angulos conocidos; modelo pinhole):
 F_REL = 0.348               # focal / ancho de la imagen (668 px a 1920)
 CX_REL = 0.512              # centro optico / ancho (la lente esta ~22 px a la derecha del centro)
-DESFASE_DEG = 1.75          # camara girada respecto al 0 de la lidar (+ = izquierda). Medido con la
-                            #   camara encima de la lidar, a mano: VOLVER A MEDIR al montarla en el ojo
-CAM_X_M = 0.0               # camara por delante del centro de la lidar (m, + = delante). Montada: 0.052
-CAM_Y_M = 0.0               # camara a la izquierda del centro de la lidar (m, + = izquierda). Montada:
-                            #   +0.034 si va en el ojo izquierdo del conejo, -0.034 si va en el derecho
+LIDAR_GIRO_DEG = 45.0       # hacia donde apunta el triangulo de la lidar respecto a la camara (+ = a su
+                            #   izquierda). 6/12: montada girada 45 deg a la izquierda. Afinar con la botella
+DESFASE_DEG = 0.0           # 0: el 0 de los angulos es la camara (LIDAR_GIRO_DEG ya gira la lidar a sus ejes)
+CAM_X_M = 0.055             # camara por delante del centro de la lidar (m, hacia donde mira). 6/12, calibre
+CAM_Y_M = 0.032             # camara a la izquierda del centro de la lidar (m, + = izquierda). 6/12: ojo
+                            #   izquierdo del conejo, 31,6 mm del centro de la cara (calibre)
 CONFIANZA_MIN = 0.5         # 0..1: por debajo no cuenta como persona
 PERIODO_DETECCION = 0.3     # segundos entre analisis (~3 por segundo)
 CLASE_PERSONA = 15          # en MobileNet-SSD, la clase 15 es "person"
@@ -68,7 +71,7 @@ RADIO_SEGUIR_M = 0.5        # la busca en la lidar a menos de 0,5 m de donde est
 PUNTOS_MIN_SEGUIR = 3       # minimo de puntos de la lidar para darla por encontrada
 VUELTAS_ARRANQUE = 15       # vueltas que se descartan mientras el motor de la lidar se estabiliza
 ALCANCE_VISTA_M = 4.0       # radio de la vista de la lidar en el navegador
-CALIB_SECTOR_DEG = 60       # la vista muestra el objeto mas cercano dentro de +-60 deg (para calibrar)
+CALIB_SECTOR_DEG = 75       # la vista muestra el objeto mas cercano dentro de +-75 deg (para calibrar)
 CALIB_DIST_MIN_M = 0.3      # ignora lo que este mas cerca (piezas del propio robot, la mesa)
 TAM_VISTA = 640             # tamano en px de la vista de la lidar
 
@@ -152,7 +155,7 @@ class Lidar:
                     vueltas += 1
                     if vueltas > VUELTAS_ARRANQUE and angs:
                         theta = np.array(angs)
-                        a = (-theta + 180.0) % 360.0 - 180.0        # contrato: + = izquierda
+                        a = (-theta + LIDAR_GIRO_DEG + 180.0) % 360.0 - 180.0   # ejes de la camara, + = izq
                         with self.candado:
                             self.vuelta = np.column_stack([a, np.array(dists)])
                             if t_ultima:
@@ -272,6 +275,8 @@ def capturar():
         if obj is not None and obj["fuente"] == "lidar":
             cv2.putText(dibujo, f"siguiendo con lidar: {obj['angulo']:+.0f} deg  {obj['dist']:.2f} m",
                         (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 255), 2)
+        u0 = int(CX_REL * dibujo.shape[1])                    # centro optico: aqui va la botella al calibrar
+        cv2.line(dibujo, (u0, 0), (u0, dibujo.shape[0]), (0, 220, 255), 1)
         ok, jpg = cv2.imencode(".jpg", dibujo, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if ok:
             with candado:
@@ -359,6 +364,24 @@ def rayo_camara(beta_deg):
             a_pixel_xy(CAM_X_M + ALCANCE_VISTA_M * math.cos(a), CAM_Y_M + ALCANCE_VISTA_M * math.sin(a)))
 
 
+def objeto_calibracion(vuelta):
+    """Objeto mas cercano delante (+-CALIB_SECTOR_DEG): (angulo, distancia, angulo desde la camara,
+    LIDAR_GIRO_DEG sugerido) o None. La sugerencia supone que el objeto esta sobre la linea amarilla
+    (eje de la camara): desde el centro de la lidar se tendria que ver en atan2(CAM_Y, x), con
+    x^2 + CAM_Y^2 = d^2. Lo que falta para llegar a ese angulo es el giro de la lidar."""
+    if vuelta is None:
+        return None
+    a, d = vuelta[:, 0], vuelta[:, 1]
+    m = (np.abs(a) <= CALIB_SECTOR_DEG) & (d >= CALIB_DIST_MIN_M) & (d <= ALCANCE_VISTA_M)
+    if not m.any():
+        return None
+    k = int(np.argmin(np.where(m, d, np.inf)))
+    ak, dk = float(a[k]), float(d[k])
+    esperado = math.degrees(math.atan2(CAM_Y_M, math.sqrt(max(dk ** 2 - CAM_Y_M ** 2, 1e-6))))
+    sugerido = (LIDAR_GIRO_DEG + esperado - ak + 180.0) % 360.0 - 180.0
+    return ak, dk, float(desde_camara(ak, dk) + DESFASE_DEG), sugerido
+
+
 def dibujar_lidar():
     """~5 veces por segundo: dibuja la ultima vuelta de la lidar, el campo de la camara y la persona."""
     global ultima_vista
@@ -391,14 +414,9 @@ def dibujar_lidar():
             if obj["fuente"] == "lidar":
                 cv2.circle(img, a_pixel(obj["angulo"], obj["dist"]),
                            int(RADIO_SEGUIR_M * escala), (120, 0, 120), 1)        # zona donde la busca
-        cerca = None                                                      # para calibrar DESFASE_DEG
-        if vuelta is not None:
-            a, d = vuelta[:, 0], vuelta[:, 1]
-            m = (np.abs(a) <= CALIB_SECTOR_DEG) & (d >= CALIB_DIST_MIN_M) & (d <= ALCANCE_VISTA_M)
-            if m.any():
-                k = int(np.argmin(np.where(m, d, np.inf)))
-                cerca = (float(a[k]), float(d[k]), float(desde_camara(a[k], d[k]) + DESFASE_DEG))
-                cv2.circle(img, a_pixel(cerca[0], cerca[1]), 10, (0, 220, 255), 2)
+        cerca = objeto_calibracion(vuelta)                                # para calibrar LIDAR_GIRO_DEG
+        if cerca:
+            cv2.circle(img, a_pixel(cerca[0], cerca[1]), 10, (0, 220, 255), 2)
         cv2.circle(img, (c, c), 6, (0, 140, 255), -1)                     # el conejo
         cv2.line(img, (c, c), (c, c - 18), (0, 140, 255), 2)              # hacia delante
         estado = f"lidar {hz:.1f} Hz" if vuelta is not None else f"lidar: sin datos ({PUERTO_LIDAR})"
@@ -406,7 +424,9 @@ def dibujar_lidar():
         if cerca:
             cv2.putText(img, f"mas cercano delante: lidar {cerca[0]:+.0f} deg  {cerca[1]:.2f} m", (10, 42),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 255), 1)
-            cv2.putText(img, f"desde la camara (sin desfase): {cerca[2]:+.1f} deg", (10, 62),
+            cv2.putText(img, f"desde la camara: {cerca[2]:+.1f} deg (centrado en la linea -> ~0)", (10, 62),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 255), 1)
+            cv2.putText(img, f"LIDAR_GIRO_DEG sugerido: {cerca[3]:+.1f}  (ahora {LIDAR_GIRO_DEG:+.1f})", (10, 82),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 255), 1)
         cv2.circle(img, a_pixel_xy(CAM_X_M, CAM_Y_M), 4, (0, 160, 200), -1)  # la camara
         ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
